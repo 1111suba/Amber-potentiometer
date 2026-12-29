@@ -62,19 +62,19 @@
     },
     {
       name: "Fossil Load Split",
-      difficulty: "EASY",
-      diffClass: "diff-easy",
+      difficulty: "MEDIUM",
+      diffClass: "diff-medium",
       vin: 12.0,
       rTotal: 100,
       loadA: 1.45,
       loadB: 0.85,
-      targetA: 5.8, tolA: 0.38,
-      targetB: 3.2, tolB: 0.38,
+      targetA: 5.8, tolA: 0.45,
+      targetB: 3.2, tolB: 0.45,
       useBridge: false,
-      targetBridge: 3.0, tolBridge: 0.95,
-      maxSafeV: 9.2,
-      holdTime: 3.6,
-      surgeAmp: 0.7,
+      targetBridge: 3.0, tolBridge: 1.0,
+      maxSafeV: 9.4,
+      holdTime: 3.0,
+      surgeAmp: 0.5,
       initN1: 0.25,
       initN2: 0.65,
       desc: "Motor A bears heavier amber crust. Route more voltage to R₁ while keeping Motor B steady."
@@ -87,13 +87,13 @@
       rTotal: 100,
       loadA: 1.1,
       loadB: 1.1,
-      targetA: 4.5, tolA: 0.28,
-      targetB: 4.5, tolB: 0.28,
+      targetA: 4.5, tolA: 0.32,
+      targetB: 4.5, tolB: 0.32,
       useBridge: true,
-      targetBridge: 6.0, tolBridge: 0.42,
-      maxSafeV: 10.5,
-      holdTime: 4.2,
-      surgeAmp: 1.0,
+      targetBridge: 6.0, tolBridge: 0.50,
+      maxSafeV: 10.6,
+      holdTime: 3.8,
+      surgeAmp: 0.85,
       initN1: 0.16,
       initN2: 0.82,
       desc: "The middle resistance R₂ powers the central Amber Clutch. Align VA, VB, and the Bridge!"
@@ -480,22 +480,27 @@
 
   // Buttons
   let selectedStartStage = 0;
+  let unlockedStage = Math.max(0, Number(localStorage.getItem("amberPot_unlockedStage") || 0));
 
   function renderLevelGrid() {
     if (!levelGrid) return;
     levelGrid.innerHTML = "";
     STAGES.forEach((s, idx) => {
+      const locked = idx > unlockedStage;
       const btn = document.createElement("button");
       btn.type = "button";
+      btn.disabled = locked;
       btn.className = `level-card${idx === selectedStartStage ? " active" : ""}`;
+      if (locked) btn.style.opacity = "0.45";
       btn.innerHTML = `
         <div class="lvl-num">
           <span>LVL ${idx + 1}</span>
-          <span class="diff-pill ${s.diffClass}">${s.difficulty}</span>
+          <span class="diff-pill ${locked ? "" : s.diffClass}">${locked ? "LOCKED" : s.difficulty}</span>
         </div>
         <div class="lvl-name">${s.name}</div>
       `;
       btn.addEventListener("click", () => {
+        if (locked) return;
         selectedStartStage = idx;
         renderLevelGrid();
         playChime(320 + idx * 45, 0.1, 0.04);
@@ -640,7 +645,7 @@
     const nodeR = 17;
 
     for (const h of hazards) {
-      const speedMult = stageIdx === 2 ? 2.9 : stageIdx === 1 ? 2.2 : 1.0;
+      const speedMult = stageIdx === 2 ? 2.4 : stageIdx === 1 ? 1.85 : 1.0;
       h.x += h.vx * speedMult * dt;
       h.y += h.vy * speedMult * dt;
       h.rot += h.vrot * speedMult * dt;
@@ -821,8 +826,12 @@
         setTimeout(() => playChime(783.99, 0.5, 0.09), 220);
 
         if (stageIdx < STAGES.length - 1) {
+          if (stageIdx + 1 > unlockedStage) {
+            unlockedStage = stageIdx + 1;
+            try { localStorage.setItem("amberPot_unlockedStage", String(unlockedStage)); } catch (_) {}
+          }
           clearTitle.textContent = `Stage ${stageIdx + 1} Unsealed`;
-          clearDesc.textContent = `"${s.name}" stabilized! The amber gate opens deeper into the cavern.`;
+          clearDesc.textContent = `"${s.name}" stabilized! Level ${stageIdx + 2} (${STAGES[stageIdx + 1].name}) is now unlocked.`;
           clearStats.innerHTML = `
             <div class="stat-chip">Time<b>${stageTime.toFixed(1)}s</b></div>
             <div class="stat-chip">V<sub>A</sub> / V<sub>B</sub><b>${cv.va.toFixed(1)}V / ${cv.vb.toFixed(1)}V</b></div>
