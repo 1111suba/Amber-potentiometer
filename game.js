@@ -68,13 +68,13 @@
       rTotal: 100,
       loadA: 1.45,
       loadB: 0.85,
-      targetA: 5.8, tolA: 0.65,
-      targetB: 3.2, tolB: 0.65,
+      targetA: 5.8, tolA: 0.38,
+      targetB: 3.2, tolB: 0.38,
       useBridge: false,
-      targetBridge: 3.0, tolBridge: 1.5,
-      maxSafeV: 9.5,
-      holdTime: 2.5,
-      surgeAmp: 0.0,
+      targetBridge: 3.0, tolBridge: 0.95,
+      maxSafeV: 9.2,
+      holdTime: 3.6,
+      surgeAmp: 0.7,
       initN1: 0.25,
       initN2: 0.65,
       desc: "Motor A bears heavier amber crust. Route more voltage to R₁ while keeping Motor B steady."
@@ -639,9 +639,10 @@
     const nodeR = 17;
 
     for (const h of hazards) {
-      h.x += h.vx * dt;
-      h.y += h.vy * dt;
-      h.rot += h.vrot * dt;
+      const speedMult = stageIdx === 1 ? 2.2 : 1.0;
+      h.x += h.vx * speedMult * dt;
+      h.y += h.vy * speedMult * dt;
+      h.rot += h.vrot * speedMult * dt;
       h.cooldown = Math.max(0, h.cooldown - dt);
 
       // Wrap around cavern bounds cleanly
