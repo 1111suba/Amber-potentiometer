@@ -847,9 +847,15 @@
   // ------------------------------------------------------------------
   function drawCavernBackground() {
     const isLevel2 = stageIdx === 1;
-    // Deep amber gradient cavern (darker orange-red for Level 2)
+    const isLevel3 = stageIdx === 2;
+    // Deep amber gradient cavern (distinct lighting per chamber)
     const bg = ctx.createRadialGradient(W * 0.5, H * 0.38, 40, W * 0.5, H * 0.5, Math.max(W, H) * 0.78);
-    if (isLevel2) {
+    if (isLevel3) {
+      bg.addColorStop(0, "#7a1111");
+      bg.addColorStop(0.38, "#521408");
+      bg.addColorStop(0.68, "#2b0608");
+      bg.addColorStop(1, "#0d0102");
+    } else if (isLevel2) {
       bg.addColorStop(0, "#6b240b");
       bg.addColorStop(0.45, "#3a0e05");
       bg.addColorStop(1, "#120402");
@@ -865,7 +871,11 @@
     ctx.save();
     for (let i = -1; i <= 1; i++) {
       const grad = ctx.createLinearGradient(W * 0.5 + i * 160, 0, W * 0.5 + i * 240, H * 0.85);
-      if (isLevel2) {
+      if (isLevel3) {
+        grad.addColorStop(0, "rgba(255, 200, 62, 0.28)");
+        grad.addColorStop(0.45, "rgba(255, 92, 24, 0.14)");
+        grad.addColorStop(1, "rgba(160, 12, 18, 0)");
+      } else if (isLevel2) {
         grad.addColorStop(0, "rgba(255, 118, 42, 0.22)");
         grad.addColorStop(0.6, "rgba(210, 62, 18, 0.08)");
         grad.addColorStop(1, "rgba(210, 62, 18, 0)");
@@ -996,9 +1006,29 @@
     ctx.closePath();
     ctx.fill();
 
-    // Floating amber dust spores (stronger glowing embers on Level 2)
+    // Molten gold & crimson horizon glow for Level 3
+    if (isLevel3) {
+      const pulse = 0.72 + Math.sin(elapsed * 3.1) * 0.28;
+      const lava = ctx.createRadialGradient(W * 0.5, H * 0.96, 20, W * 0.5, H * 0.96, W * 0.55);
+      lava.addColorStop(0, `rgba(255, 206, 72, ${0.38 * pulse})`);
+      lava.addColorStop(0.45, `rgba(255, 76, 18, ${0.22 * pulse})`);
+      lava.addColorStop(1, "rgba(120, 8, 12, 0)");
+      ctx.fillStyle = lava;
+      ctx.fillRect(0, H * 0.45, W, H * 0.55);
+    }
+
+    // Floating amber dust spores (stronger glowing embers on Level 2 & molten gold on Level 3)
     for (const d of dust) {
-      if (isLevel2) {
+      if (isLevel3) {
+        ctx.save();
+        ctx.shadowColor = "#ffba38";
+        ctx.shadowBlur = 14;
+        ctx.fillStyle = `rgba(255, 212, 92, ${Math.min(1, d.alpha * 1.5)})`;
+        ctx.beginPath();
+        ctx.arc(d.x, d.y, d.r * 1.45, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      } else if (isLevel2) {
         ctx.save();
         ctx.shadowColor = "#ff6a26";
         ctx.shadowBlur = 10;
