@@ -117,6 +117,8 @@
   let running = false;
   let n1 = 0.2;
   let n2 = 0.8;
+  let targetN1 = 0.2;
+  let targetN2 = 0.8;
   let dragging = null; // 'n1' | 'n2' | null
   let hoverNode = null;
   let lockProgress = 0; // 0..1
@@ -273,6 +275,8 @@
     const s = STAGES[stageIdx];
     n1 = s.initN1;
     n2 = s.initN2;
+    targetN1 = s.initN1;
+    targetN2 = s.initN2;
     lockProgress = 0;
     stageTime = 0;
     heatA = 0;
@@ -335,9 +339,9 @@
     const minGap = 0.08;
     const t = Math.max(0.05, Math.min(0.95, (px - layout.potX) / layout.potW));
     if (which === "n1") {
-      n1 = Math.max(0.05, Math.min(n2 - minGap, t));
+      targetN1 = Math.max(0.05, Math.min(targetN2 - minGap, t));
     } else if (which === "n2") {
-      n2 = Math.min(0.95, Math.max(n1 + minGap, t));
+      targetN2 = Math.min(0.95, Math.max(targetN1 + minGap, t));
     }
   }
 
@@ -373,7 +377,29 @@
     canvas.style.cursor = hoverNode ? "grab" : "default";
   });
 
-  window.addEventListener("keydown", (e) => { keys[e.code] = true; });
+  // Mouse wheel fine-tuning over the potentiometer track or nodes
+  canvas.addEventListener("wheel", (e) => {
+    if (!running) return;
+    const pos = getPointerPos(e);
+    if (Math.abs(pos.y - layout.potY) < 70 && pos.x >= layout.potX - 40 && pos.x <= layout.potX + layout.potW + 40) {
+      e.preventDefault();
+      const delta = (e.deltaY < 0 ? 1 : -1) * (e.shiftKey ? 0.008 : 0.025);
+      const t = (pos.x - layout.potX) / layout.potW;
+      const minGap = 0.08;
+      if (Math.abs(t - targetN1) <= Math.abs(t - targetN2)) {
+        targetN1 = Math.max(0.05, Math.min(targetN2 - minGap, targetN1 + delta));
+      } else {
+        targetN2 = Math.min(0.95, Math.max(targetN1 + minGap, targetN2 + delta));
+      }
+    }
+  }, { passive: false });
+
+  window.addEventListener("keydown", (e) => {
+    if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.code)) {
+      e.preventDefault();
+    }
+    keys[e.code] = true;
+  });
   window.addEventListener("keyup", (e) => { keys[e.code] = false; });
   window.addEventListener("resize", computeLayout);
 
@@ -403,8 +429,8 @@
   resetBtn.addEventListener("click", () => {
     if (!running) return;
     const s = STAGES[stageIdx];
-    n1 = s.initN1;
-    n2 = s.initN2;
+    targetN1 = s.initN1;
+    targetN2 = s.initN2;
     lockProgress = 0;
     playChime(280, 0.14, 0.05);
   });
@@ -453,13 +479,31 @@
 
     stageTime += dt;
 
-    // Keyboard control for nodes
-    const speed = 0.42 * dt;
+    // Smooth keyboard control for nodes (Shift for fine precision, Q/E to slide both together)
+    const fine = keys["ShiftLeft"] || keys["ShiftRight"];
+    const speed = (fine ? 0.14 : 0.45) * dt;
     const minGap = 0.08;
-    if (keys["KeyA"]) n1 = Math.max(0.05, n1 - speed);
-    if (keys["KeyD"]) n1 = Math.min(n2 - minGap, n1 + speed);
-    if (keys["ArrowLeft"] || keys["KeyJ"]) n2 = Math.max(n1 + minGap, n2 - speed);
-    if (keys["ArrowRight"] || keys["KeyL"]) n2 = Math.min(0.95, n2 + speed);
+    if (keys["KeyA"]) targetN1 = Math.max(0.05, targetN1 - speed);
+    if (keys["KeyD"]) targetN1 = Math.min(targetN2 - minGap, targetN1 + speed);
+    if (keys["ArrowLeft"] || keys["KeyJ"]) targetN2 = Math.max(targetN1 + minGap, targetN2 - speed);
+    if (keys["ArrowRight"] || keys["KeyL"]) targetN2 = Math.min(0.95, targetN2 + speed);
+
+    // Slide both nodes together to shift voltage between Motor A and Motor B while keeping R2 fixed
+    if (keys["KeyQ"]) {
+      const shift = Math.min(speed, targetN1 - 0.05);
+      targetN1 -= shift;
+      targetN2 -= shift;
+    }
+    if (keys["KeyE"]) {
+      const shift = Math.min(speed, 0.95 - targetN2);
+      targetN1 += shift;
+      targetN2 += shift;
+    }
+
+    // Critically-damped smooth interpolation for buttery wiper motion
+    const ease = 1 - Math.exp(-16 * dt);
+    n1 += (targetN1 - n1) * ease;
+    n2 += (targetN2 - n2) * ease;
 
     const s = STAGES[stageIdx];
     const cv = getCircuitValues();
