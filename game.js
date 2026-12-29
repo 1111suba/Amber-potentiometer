@@ -147,6 +147,9 @@
   let dust = [];
   let sparks = [];
   let inclusions = [];
+  let hazards = [];
+  let hitFlashN1 = 0;
+  let hitFlashN2 = 0;
 
   // Keyboard state
   const keys = {};
@@ -276,6 +279,18 @@
       { x: 0.08, y: 0.68, r: 36, type: "shell", rot: 0.2 },
       { x: 0.92, y: 0.64, r: 38, type: "fern", rot: 0.6 }
     ];
+
+    // Drifting amber crystal hazards (collide accurately with N1/N2 without blocking movement)
+    hazards = Array.from({ length: 4 }, (_, i) => ({
+      x: W * (0.2 + i * 0.2),
+      y: H * (0.18 + (i % 2) * 0.12),
+      vx: (i % 2 === 0 ? 1 : -1) * (28 + i * 8),
+      vy: 48 + i * 10,
+      r: 10 + (i % 2) * 3,
+      rot: Math.random() * Math.PI * 2,
+      vrot: (Math.random() - 0.5) * 3,
+      cooldown: 0
+    }));
   }
 
   function loadStage(idx) {
@@ -476,6 +491,44 @@
     }
 
     shake = Math.max(0, shake - dt * 18);
+    hitFlashN1 = Math.max(0, hitFlashN1 - dt * 3.5);
+    hitFlashN2 = Math.max(0, hitFlashN2 - dt * 3.5);
+
+    // Update drifting amber crystal hazards & accurate sprite collision detection
+    const nodeX1 = layout.potX + n1 * layout.potW;
+    const nodeX2 = layout.potX + n2 * layout.potW;
+    const nodeY = layout.potY;
+    const nodeR = 17;
+
+    for (const h of hazards) {
+      h.x += h.vx * dt;
+      h.y += h.vy * dt;
+      h.rot += h.vrot * dt;
+      h.cooldown = Math.max(0, h.cooldown - dt);
+
+      // Wrap around cavern bounds cleanly
+      if (h.y > H + 20) {
+        h.y = -18;
+        h.x = layout.potX + Math.random() * layout.potW;
+      }
+      if (h.x < 16 || h.x > W - 16) h.vx *= -1;
+
+      if (running && h.cooldown <= 0) {
+        const hitN1 = Math.hypot(h.x - nodeX1, h.y - nodeY) < (h.r + nodeR);
+        const hitN2 = Math.hypot(h.x - nodeX2, h.y - nodeY) < (h.r + nodeR);
+        if (hitN1 || hitN2) {
+          h.cooldown = 0.65;
+          h.vy = -Math.abs(h.vy) * 0.8; // deflect shard without blocking player wiper
+          spawnSpark(hitN1 ? nodeX1 : nodeX2, nodeY, "#ff7847");
+          playChime(190, 0.12, 0.05);
+          shake = Math.max(shake, 3);
+          if (hitN1) hitFlashN1 = 1;
+          if (hitN2) hitFlashN2 = 1;
+          // Small lock progress penalty without interrupting smooth player movement
+          lockProgress = Math.max(0, lockProgress - 0.08);
+        }
+      }
+    }
 
     if (!running) {
       angleA += dt * 0.55;
@@ -1007,22 +1060,22 @@
 
     // Draw draggable nodes N1 and N2
     const nodes = [
-      { id: "n1", x: x1, label: "N₁", color: "#ff9d3b" },
-      { id: "n2", x: x2, label: "N₂", color: "#ffd35e" }
+      { id: "n1", x: x1, label: "N₁", color: "#ff9d3b", flash: hitFlashN1 },
+      { id: "n2", x: x2, label: "N₂", color: "#ffd35e", flash: hitFlashN2 }
     ];
     for (const nd of nodes) {
       const active = dragging === nd.id || hoverNode === nd.id;
       ctx.save();
       ctx.translate(nd.x, potY);
-      ctx.shadowColor = nd.color;
-      ctx.shadowBlur = active ? 22 : 10;
+      ctx.shadowColor = nd.flash > 0.1 ? "#ff5c33" : nd.color;
+      ctx.shadowBlur = nd.flash > 0.1 ? 28 : (active ? 22 : 10);
 
       ctx.beginPath();
       ctx.arc(0, 0, active ? 19 : 16, 0, Math.PI * 2);
-      ctx.fillStyle = "#2b1607";
+      ctx.fillStyle = nd.flash > 0.1 ? "#5c1b0a" : "#2b1607";
       ctx.fill();
       ctx.lineWidth = 3.5;
-      ctx.strokeStyle = nd.color;
+      ctx.strokeStyle = nd.flash > 0.1 ? "#ff6838" : nd.color;
       ctx.stroke();
 
       ctx.shadowBlur = 0;
@@ -1106,6 +1159,27 @@
 
     // Potentiometer
     drawPotentiometer(cv);
+
+    // Falling amber crystal hazards
+    for (const h of hazards) {
+      ctx.save();
+      ctx.translate(h.x, h.y);
+      ctx.rotate(h.rot);
+      ctx.shadowColor = "#ff6d2e";
+      ctx.shadowBlur = 12;
+      ctx.fillStyle = "#ff853d";
+      ctx.strokeStyle = "#ffd6a0";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(0, -h.r);
+      ctx.lineTo(h.r * 0.72, 0);
+      ctx.lineTo(0, h.r);
+      ctx.lineTo(-h.r * 0.72, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // Sparks
     for (const sp of sparks) {
