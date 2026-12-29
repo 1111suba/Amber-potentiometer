@@ -81,19 +81,19 @@
     },
     {
       name: "The Amber Bridge",
-      difficulty: "MEDIUM",
-      diffClass: "diff-medium",
+      difficulty: "HARD",
+      diffClass: "diff-hard",
       vin: 15.0,
       rTotal: 100,
       loadA: 1.1,
       loadB: 1.1,
-      targetA: 4.5, tolA: 0.65,
-      targetB: 4.5, tolB: 0.65,
+      targetA: 4.5, tolA: 0.28,
+      targetB: 4.5, tolB: 0.28,
       useBridge: true,
-      targetBridge: 6.0, tolBridge: 0.8,
-      maxSafeV: 11.0,
-      holdTime: 2.8,
-      surgeAmp: 0.0,
+      targetBridge: 6.0, tolBridge: 0.42,
+      maxSafeV: 10.5,
+      holdTime: 4.2,
+      surgeAmp: 1.0,
       initN1: 0.16,
       initN2: 0.82,
       desc: "The middle resistance R₂ powers the central Amber Clutch. Align VA, VB, and the Bridge!"
@@ -639,7 +639,7 @@
     const nodeR = 17;
 
     for (const h of hazards) {
-      const speedMult = stageIdx === 1 ? 2.2 : 1.0;
+      const speedMult = stageIdx === 2 ? 2.9 : stageIdx === 1 ? 2.2 : 1.0;
       h.x += h.vx * speedMult * dt;
       h.y += h.vy * speedMult * dt;
       h.rot += h.vrot * speedMult * dt;
@@ -1454,16 +1454,31 @@
     // Potentiometer
     drawPotentiometer(cv);
 
-    // Falling amber crystal hazards
+    // Falling amber crystal / resin droplet hazards (high-contrast trails on Level 3)
     for (const h of hazards) {
+      const isL3 = stageIdx === 2;
+      if (isL3) {
+        ctx.save();
+        const trail = ctx.createLinearGradient(h.x, h.y - 34, h.x, h.y);
+        trail.addColorStop(0, "rgba(255, 190, 60, 0)");
+        trail.addColorStop(1, "rgba(255, 224, 110, 0.55)");
+        ctx.strokeStyle = trail;
+        ctx.lineWidth = h.r * 0.7;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(h.x - h.vx * 0.08, h.y - 34);
+        ctx.lineTo(h.x, h.y);
+        ctx.stroke();
+        ctx.restore();
+      }
       ctx.save();
       ctx.translate(h.x, h.y);
       ctx.rotate(h.rot);
-      ctx.shadowColor = "#ff6d2e";
-      ctx.shadowBlur = 12;
-      ctx.fillStyle = "#ff853d";
-      ctx.strokeStyle = "#ffd6a0";
-      ctx.lineWidth = 1.5;
+      ctx.shadowColor = isL3 ? "#ffdf66" : "#ff6d2e";
+      ctx.shadowBlur = isL3 ? 18 : 12;
+      ctx.fillStyle = isL3 ? "#ffd24d" : "#ff853d";
+      ctx.strokeStyle = isL3 ? "#fff3c4" : "#ffd6a0";
+      ctx.lineWidth = isL3 ? 2 : 1.5;
       ctx.beginPath();
       ctx.moveTo(0, -h.r);
       ctx.lineTo(h.r * 0.72, 0);
