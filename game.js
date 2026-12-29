@@ -481,43 +481,63 @@
     playChime(490, 0.28, 0.07);
   });
 
-  replayBtn.addEventListener("click", () => {
+  function instantRestart() {
+    clearOverlay.classList.add("hidden");
     victoryOverlay.classList.add("hidden");
+    failureOverlay.classList.add("hidden");
+    startOverlay.classList.add("hidden");
+
     score = 0;
     totalSamples = 0;
     accurateSamples = 0;
-    hudScore.textContent = "0";
+    elapsed = 0;
+    stageTime = 0;
+    shake = 0;
+    hitFlashN1 = 0;
+    hitFlashN2 = 0;
+    dragging = null;
+
+    angleA = 0;
+    angleB = 0;
+    angleMid = 0;
+    rpmA = 0;
+    rpmB = 0;
+    heatA = 0;
+    heatB = 0;
+    ringAngleA = 0;
+    ringAngleB = 0;
+    ringAngleMid = 0;
+    ringVelA = 0;
+    ringVelB = 0;
+    ringVelMid = 0;
+
+    sparks = [];
+    popups = [];
+    seedCavern();
     loadStage(0);
+    hudScore.textContent = "0";
+    hudTimer.textContent = "0.0s";
     running = true;
-    playChime(440, 0.35, 0.08);
-  });
+    playChime(440, 0.28, 0.07);
+  }
+
+  replayBtn.addEventListener("click", instantRestart);
 
   retryStageBtn.addEventListener("click", () => {
     failureOverlay.classList.add("hidden");
+    sparks = [];
+    popups = [];
+    hitFlashN1 = 0;
+    hitFlashN2 = 0;
+    seedCavern();
     loadStage(stageIdx);
     running = true;
     playChime(360, 0.25, 0.06);
   });
 
-  restartAllBtn.addEventListener("click", () => {
-    failureOverlay.classList.add("hidden");
-    score = 0;
-    totalSamples = 0;
-    accurateSamples = 0;
-    hudScore.textContent = "0";
-    loadStage(0);
-    running = true;
-    playChime(440, 0.35, 0.08);
-  });
+  restartAllBtn.addEventListener("click", instantRestart);
 
-  resetBtn.addEventListener("click", () => {
-    if (!running) return;
-    const s = STAGES[stageIdx];
-    targetN1 = s.initN1;
-    targetN2 = s.initN2;
-    lockProgress = 0;
-    playChime(280, 0.14, 0.05);
-  });
+  resetBtn.addEventListener("click", instantRestart);
 
   audioBtn.addEventListener("click", () => {
     initAudio();
