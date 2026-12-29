@@ -1382,35 +1382,6 @@
     const okB = Math.abs(cv.vb - s.targetB) <= s.tolB;
     const okBridge = !s.useBridge || Math.abs(cv.vBridge - s.targetBridge) <= s.tolBridge;
 
-    totalSamples += 1;
-    if (okA && okB && okBridge) accurateSamples += 1;
-
-    // Throttle DOM HUD updates (~15Hz) to avoid layout thrashing while staying crisp
-    hudAccum += dt;
-    if (hudAccum >= 0.065) {
-      hudAccum = 0;
-      hudVin.textContent = `${cv.vin.toFixed(1)}V`;
-      hudVa.textContent = `${cv.va.toFixed(1)}V`;
-      hudVb.textContent = `${cv.vb.toFixed(1)}V`;
-      hudScore.textContent = Math.floor(score).toString();
-      hudTimer.textContent = `${stageTime.toFixed(1)}s`;
-
-      const setStatus = (el, ok, heat) => {
-        if (heat > 0.25) {
-          el.textContent = "OVERHEAT";
-          el.className = "status warn";
-        } else if (ok) {
-          el.textContent = "LOCKED";
-          el.className = "status ok";
-        } else {
-          el.textContent = "TUNING";
-          el.className = "status";
-        }
-      };
-      setStatus(hudStatusA, okA, heatA);
-      setStatus(hudStatusB, okB, heatB);
-    }
-
     const x1 = layout.potX + n1 * layout.potW;
     const x2 = layout.potX + n2 * layout.potW;
 
