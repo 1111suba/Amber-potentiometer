@@ -22,6 +22,7 @@
   const hudStatusA = document.getElementById("hud-status-a");
   const hudStatusB = document.getElementById("hud-status-b");
   const hudScore = document.getElementById("hud-score");
+  const hudBest = document.getElementById("hud-best");
   const hudTimer = document.getElementById("hud-timer");
 
   // ------------------------------------------------------------------
@@ -133,6 +134,18 @@
   let elapsed = 0;
   let shake = 0;
   let score = 0;
+  let highScore = Number(localStorage.getItem("amberPot_highScore") || 0);
+  if (hudBest) hudBest.textContent = highScore.toString();
+
+  function addScore(pts) {
+    score += pts;
+    if (score > highScore) {
+      highScore = score;
+      try { localStorage.setItem("amberPot_highScore", String(highScore)); } catch (_) {}
+    }
+    hudScore.textContent = Math.floor(score).toString();
+    if (hudBest) hudBest.textContent = Math.floor(highScore).toString();
+  }
 
   // Motor physics state
   let angleA = 0;
@@ -452,6 +465,8 @@
 
   replayBtn.addEventListener("click", () => {
     victoryOverlay.classList.add("hidden");
+    score = 0;
+    hudScore.textContent = "0";
     loadStage(0);
     running = true;
     playChime(440, 0.35, 0.08);
@@ -662,8 +677,7 @@
       if (lockProgress >= 1) {
         running = false;
         shake = 7;
-        score += Math.max(150, Math.round(500 - stageTime * 12));
-        hudScore.textContent = score.toString();
+        addScore(Math.max(150, Math.round(500 - stageTime * 12)));
         for (let i = 0; i < 24; i++) {
           spawnSpark(layout.gearMidX, layout.gearMidY, i % 2 ? "#ffd36e" : "#ff9b2e");
         }
