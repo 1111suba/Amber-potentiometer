@@ -22,6 +22,8 @@
   const replayBtn = document.getElementById("replay-btn");
   const audioBtn = document.getElementById("audio-btn");
   const resetBtn = document.getElementById("reset-btn");
+  const levelsBtn = document.getElementById("levels-btn");
+  const levelGrid = document.getElementById("level-grid");
   const hudVin = document.getElementById("hud-vin");
   const hudVa = document.getElementById("hud-va");
   const hudVb = document.getElementById("hud-vb");
@@ -41,6 +43,8 @@
   const STAGES = [
     {
       name: "Resin Awakening",
+      difficulty: "EASY",
+      diffClass: "diff-easy",
       vin: 12.0,
       rTotal: 100,
       loadA: 1.0,
@@ -58,6 +62,8 @@
     },
     {
       name: "Fossil Load Split",
+      difficulty: "EASY",
+      diffClass: "diff-easy",
       vin: 12.0,
       rTotal: 100,
       loadA: 1.45,
@@ -75,6 +81,8 @@
     },
     {
       name: "The Amber Bridge",
+      difficulty: "MEDIUM",
+      diffClass: "diff-medium",
       vin: 15.0,
       rTotal: 100,
       loadA: 1.1,
@@ -92,6 +100,8 @@
     },
     {
       name: "Crystal Overvolt",
+      difficulty: "HARD",
+      diffClass: "diff-hard",
       vin: 24.0,
       rTotal: 100,
       loadA: 0.9,
@@ -109,6 +119,8 @@
     },
     {
       name: "Heart of the Cavern",
+      difficulty: "EXPERT",
+      diffClass: "diff-expert",
       vin: 20.0,
       rTotal: 100,
       loadA: 1.2,
@@ -466,13 +478,50 @@
   window.addEventListener("resize", computeLayout);
 
   // Buttons
+  let selectedStartStage = 0;
+
+  function renderLevelGrid() {
+    if (!levelGrid) return;
+    levelGrid.innerHTML = "";
+    STAGES.forEach((s, idx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `level-card${idx === selectedStartStage ? " active" : ""}`;
+      btn.innerHTML = `
+        <div class="lvl-num">
+          <span>LVL ${idx + 1}</span>
+          <span class="diff-pill ${s.diffClass}">${s.difficulty}</span>
+        </div>
+        <div class="lvl-name">${s.name}</div>
+      `;
+      btn.addEventListener("click", () => {
+        selectedStartStage = idx;
+        renderLevelGrid();
+        playChime(320 + idx * 45, 0.1, 0.04);
+      });
+      levelGrid.appendChild(btn);
+    });
+  }
+
+  levelsBtn.addEventListener("click", () => {
+    running = false;
+    selectedStartStage = stageIdx;
+    renderLevelGrid();
+    clearOverlay.classList.add("hidden");
+    victoryOverlay.classList.add("hidden");
+    failureOverlay.classList.add("hidden");
+    startOverlay.classList.remove("hidden");
+  });
+
   startBtn.addEventListener("click", () => {
     initAudio();
     startOverlay.classList.add("hidden");
     running = true;
-    loadStage(0);
+    loadStage(selectedStartStage);
     playChime(440, 0.35, 0.08);
   });
+
+  renderLevelGrid();
 
   nextBtn.addEventListener("click", () => {
     clearOverlay.classList.add("hidden");

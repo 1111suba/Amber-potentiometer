@@ -279,6 +279,65 @@ kbd {
   margin-top: 2px;
 }
 
+.level-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+  margin-bottom: 18px;
+  text-align: left;
+}
+
+.level-card {
+  background: rgba(255, 182, 72, 0.08);
+  border: 1px solid rgba(255, 182, 72, 0.28);
+  border-radius: 10px;
+  padding: 8px 10px;
+  cursor: pointer;
+  color: var(--cream);
+  transition: transform 0.12s, border-color 0.15s, background 0.15s;
+}
+
+.level-card:hover {
+  background: rgba(255, 182, 72, 0.18);
+  border-color: var(--amber-bright);
+  transform: translateY(-1px);
+}
+
+.level-card.active {
+  background: rgba(255, 182, 72, 0.26);
+  border-color: var(--amber-bright);
+  box-shadow: 0 0 12px rgba(255, 182, 72, 0.28);
+}
+
+.level-card .lvl-num {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--muted);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 3px;
+}
+
+.level-card .lvl-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--cream);
+}
+
+.diff-pill {
+  font-size: 9px;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 999px;
+  letter-spacing: 0.04em;
+}
+
+.diff-easy { background: rgba(120, 235, 140, 0.2); color: #8cff9e; }
+.diff-medium { background: rgba(255, 200, 90, 0.22); color: #ffd36e; }
+.diff-hard { background: rgba(255, 130, 70, 0.24); color: #ff9c66; }
+.diff-expert { background: rgba(255, 80, 60, 0.28); color: #ff7a66; }
+
 .primary-btn {
   background: linear-gradient(180deg, #ffbe55, #d47118);
   color: #1c0d03;
