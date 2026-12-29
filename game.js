@@ -845,11 +845,18 @@
   // Rendering Helpers
   // ------------------------------------------------------------------
   function drawCavernBackground() {
-    // Deep amber gradient cavern
+    const isLevel2 = stageIdx === 1;
+    // Deep amber gradient cavern (darker orange-red for Level 2)
     const bg = ctx.createRadialGradient(W * 0.5, H * 0.38, 40, W * 0.5, H * 0.5, Math.max(W, H) * 0.78);
-    bg.addColorStop(0, "#4e280d");
-    bg.addColorStop(0.45, "#2b1507");
-    bg.addColorStop(1, "#0f0703");
+    if (isLevel2) {
+      bg.addColorStop(0, "#6b240b");
+      bg.addColorStop(0.45, "#3a0e05");
+      bg.addColorStop(1, "#120402");
+    } else {
+      bg.addColorStop(0, "#4e280d");
+      bg.addColorStop(0.45, "#2b1507");
+      bg.addColorStop(1, "#0f0703");
+    }
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, W, H);
 
@@ -857,9 +864,15 @@
     ctx.save();
     for (let i = -1; i <= 1; i++) {
       const grad = ctx.createLinearGradient(W * 0.5 + i * 160, 0, W * 0.5 + i * 240, H * 0.85);
-      grad.addColorStop(0, "rgba(255, 190, 82, 0.14)");
-      grad.addColorStop(0.6, "rgba(255, 140, 30, 0.04)");
-      grad.addColorStop(1, "rgba(255, 140, 30, 0)");
+      if (isLevel2) {
+        grad.addColorStop(0, "rgba(255, 118, 42, 0.22)");
+        grad.addColorStop(0.6, "rgba(210, 62, 18, 0.08)");
+        grad.addColorStop(1, "rgba(210, 62, 18, 0)");
+      } else {
+        grad.addColorStop(0, "rgba(255, 190, 82, 0.14)");
+        grad.addColorStop(0.6, "rgba(255, 140, 30, 0.04)");
+        grad.addColorStop(1, "rgba(255, 140, 30, 0)");
+      }
       ctx.fillStyle = grad;
       ctx.beginPath();
       ctx.moveTo(W * 0.5 + i * 120 - 40, 0);
@@ -870,6 +883,36 @@
       ctx.fill();
     }
     ctx.restore();
+
+    // Glowing amber crystal clusters for Level 2
+    if (isLevel2) {
+      const clusters = [
+        { x: W * 0.06, y: H * 0.82, dir: -1 },
+        { x: W * 0.94, y: H * 0.82, dir: -1 },
+        { x: W * 0.18, y: H * 0.1, dir: 1 },
+        { x: W * 0.82, y: H * 0.1, dir: 1 }
+      ];
+      const pulse = 0.75 + Math.sin(elapsed * 2.4) * 0.25;
+      for (const c of clusters) {
+        ctx.save();
+        ctx.translate(c.x, c.y);
+        ctx.shadowColor = "#ff7d2b";
+        ctx.shadowBlur = 24 * pulse;
+        for (let k = -1; k <= 1; k++) {
+          ctx.save();
+          ctx.rotate(k * 0.34);
+          ctx.fillStyle = k === 0 ? "rgba(255, 175, 65, 0.82)" : "rgba(235, 95, 28, 0.72)";
+          ctx.beginPath();
+          ctx.moveTo(-10, 0);
+          ctx.lineTo(0, c.dir * (48 - Math.abs(k) * 14));
+          ctx.lineTo(10, 0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+        ctx.restore();
+      }
+    }
 
     // Glowing fossilized amber resin inclusions
     for (const inc of inclusions) {
@@ -952,12 +995,23 @@
     ctx.closePath();
     ctx.fill();
 
-    // Floating amber dust spores
+    // Floating amber dust spores (stronger glowing embers on Level 2)
     for (const d of dust) {
-      ctx.fillStyle = `rgba(255, 200, 110, ${d.alpha})`;
-      ctx.beginPath();
-      ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
-      ctx.fill();
+      if (isLevel2) {
+        ctx.save();
+        ctx.shadowColor = "#ff6a26";
+        ctx.shadowBlur = 10;
+        ctx.fillStyle = `rgba(255, 140, 62, ${Math.min(1, d.alpha * 1.4)})`;
+        ctx.beginPath();
+        ctx.arc(d.x, d.y, d.r * 1.35, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      } else {
+        ctx.fillStyle = `rgba(255, 200, 110, ${d.alpha})`;
+        ctx.beginPath();
+        ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
   }
 
