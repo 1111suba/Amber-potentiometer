@@ -97,44 +97,6 @@
       initN1: 0.16,
       initN2: 0.82,
       desc: "The middle resistance R₂ powers the central Amber Clutch. Align VA, VB, and the Bridge!"
-    },
-    {
-      name: "Crystal Overvolt",
-      difficulty: "HARD",
-      diffClass: "diff-hard",
-      vin: 24.0,
-      rTotal: 100,
-      loadA: 0.9,
-      loadB: 1.25,
-      targetA: 6.4, tolA: 0.75,
-      targetB: 9.2, tolB: 0.75,
-      useBridge: true,
-      targetBridge: 8.4, tolBridge: 1.0,
-      maxSafeV: 12.5,
-      holdTime: 3.0,
-      surgeAmp: 0.0,
-      initN1: 0.42,
-      initN2: 0.56,
-      desc: "A 24V amber crystal surges below. Avoid overheating either motor while locking all three zones."
-    },
-    {
-      name: "Heart of the Cavern",
-      difficulty: "EXPERT",
-      diffClass: "diff-expert",
-      vin: 20.0,
-      rTotal: 100,
-      loadA: 1.2,
-      loadB: 1.2,
-      targetA: 6.0, tolA: 0.85,
-      targetB: 6.0, tolB: 0.85,
-      useBridge: true,
-      targetBridge: 8.0, tolBridge: 1.1,
-      maxSafeV: 12.0,
-      holdTime: 3.2,
-      surgeAmp: 1.6,
-      initN1: 0.15,
-      initN2: 0.85,
-      desc: "Cavern pressure oscillates the supply voltage! Actively ride N₁ and N₂ to hold resonance."
     }
   ];
 
@@ -484,7 +446,7 @@
 
   // Buttons
   let selectedStartStage = 0;
-  let unlockedStage = Math.max(0, Number(localStorage.getItem("amberPot_unlockedStage") || 0));
+  let unlockedStage = Math.min(STAGES.length - 1, Math.max(0, Number(localStorage.getItem("amberPot_unlockedStage") || 0)));
 
   function renderLevelGrid() {
     if (!levelGrid) return;
