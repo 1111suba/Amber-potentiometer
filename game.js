@@ -331,8 +331,9 @@
       { x: 0.92, y: 0.64, r: 38, type: "fern", rot: 0.6 }
     ];
 
-    // Drifting amber crystal hazards (collide accurately with N1/N2 without blocking movement)
+    // Drifting amber resin & ember shard hazards (two distinguishable droplet types)
     hazards = Array.from({ length: 4 }, (_, i) => ({
+      type: i % 2 === 0 ? "amber" : "ember",
       x: W * (0.2 + i * 0.2),
       y: H * (0.18 + (i % 2) * 0.12),
       vx: (i % 2 === 0 ? 1 : -1) * (28 + i * 8),
@@ -1454,39 +1455,77 @@
     // Potentiometer
     drawPotentiometer(cv);
 
-    // Falling amber crystal / resin droplet hazards (high-contrast trails on Level 3)
+    // Falling droplets: two clearly distinguishable types with glowing trails & subtle particles
     for (const h of hazards) {
-      const isL3 = stageIdx === 2;
-      if (isL3) {
-        ctx.save();
-        const trail = ctx.createLinearGradient(h.x, h.y - 34, h.x, h.y);
-        trail.addColorStop(0, "rgba(255, 190, 60, 0)");
-        trail.addColorStop(1, "rgba(255, 224, 110, 0.55)");
-        ctx.strokeStyle = trail;
-        ctx.lineWidth = h.r * 0.7;
-        ctx.lineCap = "round";
-        ctx.beginPath();
-        ctx.moveTo(h.x - h.vx * 0.08, h.y - 34);
-        ctx.lineTo(h.x, h.y);
-        ctx.stroke();
-        ctx.restore();
+      const isAmber = h.type === "amber";
+      const trailLen = stageIdx === 2 ? 38 : 24;
+
+      // Glowing motion trail
+      ctx.save();
+      const trail = ctx.createLinearGradient(h.x, h.y - trailLen, h.x, h.y);
+      if (isAmber) {
+        trail.addColorStop(0, "rgba(255, 200, 70, 0)");
+        trail.addColorStop(1, "rgba(255, 218, 95, 0.58)");
+      } else {
+        trail.addColorStop(0, "rgba(255, 85, 45, 0)");
+        trail.addColorStop(1, "rgba(255, 118, 56, 0.58)");
       }
+      ctx.strokeStyle = trail;
+      ctx.lineWidth = isAmber ? h.r * 0.65 : h.r * 0.5;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(h.x - h.vx * 0.07, h.y - trailLen);
+      ctx.lineTo(h.x, h.y);
+      ctx.stroke();
+      ctx.restore();
+
+      // Subtle trailing particles
+      if (Math.random() < (stageIdx >= 1 ? 0.35 : 0.18)) {
+        sparks.push({
+          x: h.x + (Math.random() - 0.5) * 6,
+          y: h.y - h.r * 0.5,
+          vx: (Math.random() - 0.5) * 18,
+          vy: -20 - Math.random() * 25,
+          life: 0.22 + Math.random() * 0.18,
+          maxLife: 0.4,
+          color: isAmber ? "#ffe27a" : "#ff7a47"
+        });
+      }
+
+      // Droplet body (distinct shapes & colors)
       ctx.save();
       ctx.translate(h.x, h.y);
-      ctx.rotate(h.rot);
-      ctx.shadowColor = isL3 ? "#ffdf66" : "#ff6d2e";
-      ctx.shadowBlur = isL3 ? 18 : 12;
-      ctx.fillStyle = isL3 ? "#ffd24d" : "#ff853d";
-      ctx.strokeStyle = isL3 ? "#fff3c4" : "#ffd6a0";
-      ctx.lineWidth = isL3 ? 2 : 1.5;
-      ctx.beginPath();
-      ctx.moveTo(0, -h.r);
-      ctx.lineTo(h.r * 0.72, 0);
-      ctx.lineTo(0, h.r);
-      ctx.lineTo(-h.r * 0.72, 0);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
+      if (isAmber) {
+        // Teardrop Amber Resin Droplet
+        ctx.shadowColor = "#ffca42";
+        ctx.shadowBlur = 16;
+        ctx.fillStyle = "#ffc847";
+        ctx.strokeStyle = "#fff4c2";
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(0, -h.r * 1.15);
+        ctx.quadraticCurveTo(h.r * 0.9, h.r * 0.2, 0, h.r);
+        ctx.quadraticCurveTo(-h.r * 0.9, h.r * 0.2, 0, -h.r * 1.15);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        // Rotating Crystalline Ember Shard
+        ctx.rotate(h.rot);
+        ctx.shadowColor = "#ff512b";
+        ctx.shadowBlur = 16;
+        ctx.fillStyle = "#ff5e3a";
+        ctx.strokeStyle = "#ffd3b8";
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(0, -h.r * 1.1);
+        ctx.lineTo(h.r * 0.7, 0);
+        ctx.lineTo(0, h.r * 1.1);
+        ctx.lineTo(-h.r * 0.7, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
       ctx.restore();
     }
 
