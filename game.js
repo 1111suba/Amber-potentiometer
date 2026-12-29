@@ -1,0 +1,996 @@
+(() => {
+  const canvas = document.getElementById("gameCanvas");
+  const ctx = canvas.getContext("2d");
+
+  // UI elements
+  const stageBadge = document.getElementById("stage-badge");
+  const stageNameEl = document.getElementById("stage-name");
+  const startOverlay = document.getElementById("start-overlay");
+  const clearOverlay = document.getElementById("clear-overlay");
+  const victoryOverlay = document.getElementById("victory-overlay");
+  const clearTitle = document.getElementById("clear-title");
+  const clearDesc = document.getElementById("clear-desc");
+  const clearStats = document.getElementById("clear-stats");
+  const startBtn = document.getElementById("start-btn");
+  const nextBtn = document.getElementById("next-btn");
+  const replayBtn = document.getElementById("replay-btn");
+  const audioBtn = document.getElementById("audio-btn");
+  const resetBtn = document.getElementById("reset-btn");
+
+  // ------------------------------------------------------------------
+  // Stages: Two-node potentiometer voltage-division puzzles
+  // R_total = 100 Ω split into R1 = n1*100, R2 = (n2-n1)*100, R3 = (1-n2)*100
+  // VA = Vin * (R1/R_total)  -> drives Motor A
+  // VBridge = Vin * (R2/R_total) -> drives Central Amber Clutch
+  // VB = Vin * (R3/R_total)  -> drives Motor B
+  // ------------------------------------------------------------------
+  const STAGES = [
+    {
+      name: "Resin Awakening",
+      vin: 12.0,
+      rTotal: 100,
+      loadA: 1.0,
+      loadB: 1.0,
+      targetA: 4.5, tolA: 0.7,
+      targetB: 4.5, tolB: 0.7,
+      useBridge: false,
+      targetBridge: 3.0, tolBridge: 1.2,
+      maxSafeV: 9.5,
+      holdTime: 2.2,
+      surgeAmp: 0.0,
+      initN1: 0.18,
+      initN2: 0.78,
+      desc: "Balance Motor A and Motor B at equal voltage to spin the coupled gears in harmony."
+    },
+    {
+      name: "Fossil Load Split",
+      vin: 12.0,
+      rTotal: 100,
+      loadA: 1.45,
+      loadB: 0.85,
+      targetA: 5.8, tolA: 0.65,
+      targetB: 3.2, tolB: 0.65,
+      useBridge: false,
+      targetBridge: 3.0, tolBridge: 1.5,
+      maxSafeV: 9.5,
+      holdTime: 2.5,
+      surgeAmp: 0.0,
+      initN1: 0.25,
+      initN2: 0.65,
+      desc: "Motor A bears heavier amber crust. Route more voltage to R₁ while keeping Motor B steady."
+    },
+    {
+      name: "The Amber Bridge",
+      vin: 15.0,
+      rTotal: 100,
+      loadA: 1.1,
+      loadB: 1.1,
+      targetA: 4.5, tolA: 0.65,
+      targetB: 4.5, tolB: 0.65,
+      useBridge: true,
+      targetBridge: 6.0, tolBridge: 0.8,
+      maxSafeV: 11.0,
+      holdTime: 2.8,
+      surgeAmp: 0.0,
+      initN1: 0.16,
+      initN2: 0.82,
+      desc: "The middle resistance R₂ powers the central Amber Clutch. Align VA, VB, and the Bridge!"
+    },
+    {
+      name: "Crystal Overvolt",
+      vin: 24.0,
+      rTotal: 100,
+      loadA: 0.9,
+      loadB: 1.25,
+      targetA: 6.4, tolA: 0.75,
+      targetB: 9.2, tolB: 0.75,
+      useBridge: true,
+      targetBridge: 8.4, tolBridge: 1.0,
+      maxSafeV: 12.5,
+      holdTime: 3.0,
+      surgeAmp: 0.0,
+      initN1: 0.42,
+      initN2: 0.56,
+      desc: "A 24V amber crystal surges below. Avoid overheating either motor while locking all three zones."
+    },
+    {
+      name: "Heart of the Cavern",
+      vin: 20.0,
+      rTotal: 100,
+      loadA: 1.2,
+      loadB: 1.2,
+      targetA: 6.0, tolA: 0.85,
+      targetB: 6.0, tolB: 0.85,
+      useBridge: true,
+      targetBridge: 8.0, tolBridge: 1.1,
+      maxSafeV: 12.0,
+      holdTime: 3.2,
+      surgeAmp: 1.6,
+      initN1: 0.15,
+      initN2: 0.85,
+      desc: "Cavern pressure oscillates the supply voltage! Actively ride N₁ and N₂ to hold resonance."
+    }
+  ];
+
+  // Game state
+  let stageIdx = 0;
+  let running = false;
+  let n1 = 0.2;
+  let n2 = 0.8;
+  let dragging = null; // 'n1' | 'n2' | null
+  let hoverNode = null;
+  let lockProgress = 0; // 0..1
+  let stageTime = 0;
+  let elapsed = 0;
+  let shake = 0;
+
+  // Motor physics state
+  let angleA = 0;
+  let angleB = 0;
+  let angleMid = 0;
+  let rpmA = 0;
+  let rpmB = 0;
+  let heatA = 0;
+  let heatB = 0;
+
+  // Particles & ambient cavern details
+  let dust = [];
+  let sparks = [];
+  let inclusions = [];
+
+  // Keyboard state
+  const keys = {};
+
+  // Layout metrics (computed on resize)
+  let W = 1280;
+  let H = 720;
+  let layout = {};
+
+  // Audio synthesizer
+  let audioEnabled = true;
+  let audioCtx = null;
+  let motorOscA = null;
+  let motorOscB = null;
+  let motorGain = null;
+
+  function initAudio() {
+    if (audioCtx) return;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new AC();
+      motorGain = audioCtx.createGain();
+      motorGain.gain.value = 0.0;
+      motorGain.connect(audioCtx.destination);
+
+      motorOscA = audioCtx.createOscillator();
+      motorOscA.type = "triangle";
+      motorOscA.frequency.value = 80;
+      const gA = audioCtx.createGain();
+      gA.gain.value = 0.4;
+      motorOscA.connect(gA);
+      gA.connect(motorGain);
+      motorOscA.start();
+
+      motorOscB = audioCtx.createOscillator();
+      motorOscB.type = "sawtooth";
+      const filt = audioCtx.createBiquadFilter();
+      filt.type = "lowpass";
+      filt.frequency.value = 260;
+      motorOscB.frequency.value = 95;
+      const gB = audioCtx.createGain();
+      gB.gain.value = 0.16;
+      motorOscB.connect(filt);
+      filt.connect(gB);
+      gB.connect(motorGain);
+      motorOscB.start();
+    } catch (_) {
+      audioEnabled = false;
+    }
+  }
+
+  function playChime(freq, dur = 0.25, vol = 0.08) {
+    if (!audioEnabled || !audioCtx) return;
+    const osc = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(freq * 1.15, audioCtx.currentTime + dur);
+    g.gain.setValueAtTime(vol, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + dur);
+    osc.connect(g);
+    g.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + dur);
+  }
+
+  function computeLayout() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = Math.floor(W * dpr);
+    canvas.height = Math.floor(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const cx = W * 0.5;
+    const unit = Math.min(W / 1200, H / 720);
+    const potW = Math.min(W * 0.66, 680);
+    const potX = cx - potW * 0.5;
+    const potY = H * 0.78;
+
+    const motorSpan = Math.min(W * 0.29, 300);
+    const gearY = H * 0.36;
+    const motorR = Math.max(46, Math.min(68, 66 * unit + 12));
+
+    layout = {
+      cx,
+      unit,
+      potX,
+      potY,
+      potW,
+      potH: 22,
+      motorAX: cx - motorSpan,
+      motorBX: cx + motorSpan,
+      motorY: gearY + 12,
+      motorR,
+      gearAX: cx - motorSpan * 0.56,
+      gearBX: cx + motorSpan * 0.56,
+      gearY,
+      gearMidX: cx,
+      gearMidY: gearY - 14,
+      gearOuterR: Math.max(42, motorSpan * 0.28),
+      gearMidR: Math.max(54, motorSpan * 0.33)
+    };
+  }
+
+  function seedCavern() {
+    dust = Array.from({ length: 55 }, () => ({
+      x: Math.random() * W,
+      y: Math.random() * H,
+      r: 1 + Math.random() * 2.4,
+      vx: (Math.random() - 0.5) * 14,
+      vy: -8 - Math.random() * 14,
+      alpha: 0.2 + Math.random() * 0.55,
+      phase: Math.random() * Math.PI * 2
+    }));
+
+    inclusions = [
+      { x: 0.11, y: 0.28, r: 44, type: "fern", rot: -0.4 },
+      { x: 0.89, y: 0.26, r: 48, type: "dragonfly", rot: 0.35 },
+      { x: 0.08, y: 0.68, r: 36, type: "shell", rot: 0.2 },
+      { x: 0.92, y: 0.64, r: 38, type: "fern", rot: 0.6 }
+    ];
+  }
+
+  function loadStage(idx) {
+    stageIdx = idx;
+    const s = STAGES[stageIdx];
+    n1 = s.initN1;
+    n2 = s.initN2;
+    lockProgress = 0;
+    stageTime = 0;
+    heatA = 0;
+    heatB = 0;
+    sparks = [];
+    stageBadge.textContent = `STAGE ${stageIdx + 1} / ${STAGES.length}`;
+    stageNameEl.textContent = s.name;
+  }
+
+  function getCircuitValues() {
+    const s = STAGES[stageIdx];
+    const surge = s.surgeAmp > 0 ? Math.sin(stageTime * 0.9) * s.surgeAmp : 0;
+    const vin = Math.max(4, s.vin + surge);
+    const r1 = n1 * s.rTotal;
+    const r2 = (n2 - n1) * s.rTotal;
+    const r3 = (1 - n2) * s.rTotal;
+    const va = vin * (r1 / s.rTotal);
+    const vBridge = vin * (r2 / s.rTotal);
+    const vb = vin * (r3 / s.rTotal);
+    const current = vin / s.rTotal; // Amps (total series current)
+    return { vin, r1, r2, r3, va, vBridge, vb, current, surge };
+  }
+
+  function spawnSpark(x, y, color = "#ffd36e") {
+    for (let i = 0; i < 2; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = 50 + Math.random() * 140;
+      sparks.push({
+        x, y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp - 40,
+        life: 0.25 + Math.random() * 0.3,
+        maxLife: 0.55,
+        color
+      });
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Input Handling (Mouse / Touch / Keyboard)
+  // ------------------------------------------------------------------
+  function getPointerPos(e) {
+    const rect = canvas.getBoundingClientRect();
+    const touch = e.touches ? e.touches[0] : e;
+    return { x: touch.clientX - rect.left, y: touch.clientY - rect.top };
+  }
+
+  function hitNode(px, py) {
+    const x1 = layout.potX + n1 * layout.potW;
+    const x2 = layout.potX + n2 * layout.potW;
+    const y = layout.potY;
+    const d1 = Math.hypot(px - x1, py - y);
+    const d2 = Math.hypot(px - x2, py - y);
+    if (d1 < 30 && d1 <= d2) return "n1";
+    if (d2 < 30) return "n2";
+    return null;
+  }
+
+  function setNodeFromX(which, px) {
+    const minGap = 0.08;
+    const t = Math.max(0.05, Math.min(0.95, (px - layout.potX) / layout.potW));
+    if (which === "n1") {
+      n1 = Math.max(0.05, Math.min(n2 - minGap, t));
+    } else if (which === "n2") {
+      n2 = Math.min(0.95, Math.max(n1 + minGap, t));
+    }
+  }
+
+  canvas.addEventListener("pointerdown", (e) => {
+    if (!running) return;
+    const pos = getPointerPos(e);
+    const hit = hitNode(pos.x, pos.y);
+    if (hit) {
+      dragging = hit;
+      canvas.setPointerCapture(e.pointerId);
+      playChime(hit === "n1" ? 320 : 390, 0.08, 0.04);
+    } else if (Math.abs(pos.y - layout.potY) < 38 && pos.x >= layout.potX && pos.x <= layout.potX + layout.potW) {
+      const t = (pos.x - layout.potX) / layout.potW;
+      dragging = Math.abs(t - n1) <= Math.abs(t - n2) ? "n1" : "n2";
+      setNodeFromX(dragging, pos.x);
+      canvas.setPointerCapture(e.pointerId);
+    }
+  });
+
+  canvas.addEventListener("pointermove", (e) => {
+    const pos = getPointerPos(e);
+    if (dragging) {
+      setNodeFromX(dragging, pos.x);
+      canvas.style.cursor = "grabbing";
+    } else {
+      hoverNode = hitNode(pos.x, pos.y);
+      canvas.style.cursor = hoverNode ? "grab" : "default";
+    }
+  });
+
+  canvas.addEventListener("pointerup", () => {
+    dragging = null;
+    canvas.style.cursor = hoverNode ? "grab" : "default";
+  });
+
+  window.addEventListener("keydown", (e) => { keys[e.code] = true; });
+  window.addEventListener("keyup", (e) => { keys[e.code] = false; });
+  window.addEventListener("resize", computeLayout);
+
+  // Buttons
+  startBtn.addEventListener("click", () => {
+    initAudio();
+    startOverlay.classList.add("hidden");
+    running = true;
+    loadStage(0);
+    playChime(440, 0.35, 0.08);
+  });
+
+  nextBtn.addEventListener("click", () => {
+    clearOverlay.classList.add("hidden");
+    loadStage(stageIdx + 1);
+    running = true;
+    playChime(490, 0.28, 0.07);
+  });
+
+  replayBtn.addEventListener("click", () => {
+    victoryOverlay.classList.add("hidden");
+    loadStage(0);
+    running = true;
+    playChime(440, 0.35, 0.08);
+  });
+
+  resetBtn.addEventListener("click", () => {
+    if (!running) return;
+    const s = STAGES[stageIdx];
+    n1 = s.initN1;
+    n2 = s.initN2;
+    lockProgress = 0;
+    playChime(280, 0.14, 0.05);
+  });
+
+  audioBtn.addEventListener("click", () => {
+    initAudio();
+    audioEnabled = !audioEnabled;
+    audioBtn.textContent = audioEnabled ? "Sound: ON" : "Sound: OFF";
+    if (!audioEnabled && motorGain) motorGain.gain.value = 0;
+  });
+
+  // ------------------------------------------------------------------
+  // Update Loop
+  // ------------------------------------------------------------------
+  function update(dt) {
+    elapsed += dt;
+
+    // Ambient dust always floats
+    for (const d of dust) {
+      d.x += (d.vx + Math.sin(elapsed * 0.6 + d.phase) * 8) * dt;
+      d.y += d.vy * dt;
+      if (d.y < -10) { d.y = H + 10; d.x = Math.random() * W; }
+      if (d.x < -10) d.x = W + 10;
+      if (d.x > W + 10) d.x = -10;
+    }
+
+    // Sparks
+    for (let i = sparks.length - 1; i >= 0; i--) {
+      const sp = sparks[i];
+      sp.x += sp.vx * dt;
+      sp.y += sp.vy * dt;
+      sp.vy += 260 * dt;
+      sp.life -= dt;
+      if (sp.life <= 0) sparks.splice(i, 1);
+    }
+
+    shake = Math.max(0, shake - dt * 18);
+
+    if (!running) {
+      angleA += dt * 0.55;
+      angleB -= dt * 0.55;
+      angleMid -= dt * 0.35;
+      if (motorGain) motorGain.gain.value = 0;
+      return;
+    }
+
+    stageTime += dt;
+
+    // Keyboard control for nodes
+    const speed = 0.42 * dt;
+    const minGap = 0.08;
+    if (keys["KeyA"]) n1 = Math.max(0.05, n1 - speed);
+    if (keys["KeyD"]) n1 = Math.min(n2 - minGap, n1 + speed);
+    if (keys["ArrowLeft"] || keys["KeyJ"]) n2 = Math.max(n1 + minGap, n2 - speed);
+    if (keys["ArrowRight"] || keys["KeyL"]) n2 = Math.min(0.95, n2 + speed);
+
+    const s = STAGES[stageIdx];
+    const cv = getCircuitValues();
+
+    // Motor angular speeds driven by divided voltages & load
+    const targetRpmA = (cv.va / s.loadA) * 0.65;
+    const targetRpmB = (cv.vb / s.loadB) * 0.65;
+    rpmA += (targetRpmA - rpmA) * Math.min(1, dt * 6);
+    rpmB += (targetRpmB - rpmB) * Math.min(1, dt * 6);
+
+    angleA += rpmA * dt;
+    angleB -= rpmB * dt;
+    angleMid += (rpmB - rpmA) * 0.55 * dt + Math.min(rpmA, rpmB) * 0.35 * dt;
+
+    // Overvolt heat & sparks
+    if (cv.va > s.maxSafeV) {
+      heatA = Math.min(1, heatA + dt * 0.8);
+      if (Math.random() < 0.35) spawnSpark(layout.motorAX, layout.motorY, "#ff7847");
+      shake = Math.max(shake, 2.5);
+    } else {
+      heatA = Math.max(0, heatA - dt * 0.6);
+    }
+    if (cv.vb > s.maxSafeV) {
+      heatB = Math.min(1, heatB + dt * 0.8);
+      if (Math.random() < 0.35) spawnSpark(layout.motorBX, layout.motorY, "#ff7847");
+      shake = Math.max(shake, 2.5);
+    } else {
+      heatB = Math.max(0, heatB - dt * 0.6);
+    }
+
+    // Audio hum
+    if (audioEnabled && audioCtx && motorGain) {
+      motorGain.gain.setTargetAtTime(0.035, audioCtx.currentTime, 0.08);
+      motorOscA.frequency.setTargetAtTime(60 + rpmA * 22, audioCtx.currentTime, 0.08);
+      motorOscB.frequency.setTargetAtTime(68 + rpmB * 22, audioCtx.currentTime, 0.08);
+    }
+
+    // Check resonance conditions
+    const okA = Math.abs(cv.va - s.targetA) <= s.tolA;
+    const okB = Math.abs(cv.vb - s.targetB) <= s.tolB;
+    const okBridge = !s.useBridge || Math.abs(cv.vBridge - s.targetBridge) <= s.tolBridge;
+
+    if (okA && okB && okBridge && heatA < 0.9 && heatB < 0.9) {
+      lockProgress = Math.min(1, lockProgress + dt / s.holdTime);
+      if (Math.random() < 0.28) {
+        spawnSpark(layout.gearMidX + (Math.random() - 0.5) * 40, layout.gearMidY + (Math.random() - 0.5) * 40, "#ffe48f");
+      }
+      if (lockProgress >= 1) {
+        running = false;
+        shake = 7;
+        for (let i = 0; i < 24; i++) {
+          spawnSpark(layout.gearMidX, layout.gearMidY, i % 2 ? "#ffd36e" : "#ff9b2e");
+        }
+        playChime(523.25, 0.35, 0.09);
+        setTimeout(() => playChime(659.25, 0.4, 0.09), 110);
+        setTimeout(() => playChime(783.99, 0.5, 0.09), 220);
+
+        if (stageIdx < STAGES.length - 1) {
+          clearTitle.textContent = `Stage ${stageIdx + 1} Unsealed`;
+          clearDesc.textContent = `"${s.name}" stabilized! The amber gate opens deeper into the cavern.`;
+          clearStats.innerHTML = `
+            <div class="stat-chip">Time<b>${stageTime.toFixed(1)}s</b></div>
+            <div class="stat-chip">V<sub>A</sub> / V<sub>B</sub><b>${cv.va.toFixed(1)}V / ${cv.vb.toFixed(1)}V</b></div>
+            <div class="stat-chip">Bridge<b>${cv.vBridge.toFixed(1)}V</b></div>
+          `;
+          clearOverlay.classList.remove("hidden");
+        } else {
+          victoryOverlay.classList.remove("hidden");
+        }
+      }
+    } else {
+      lockProgress = Math.max(0, lockProgress - dt * 0.45);
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Rendering Helpers
+  // ------------------------------------------------------------------
+  function drawCavernBackground() {
+    // Deep amber gradient cavern
+    const bg = ctx.createRadialGradient(W * 0.5, H * 0.38, 40, W * 0.5, H * 0.5, Math.max(W, H) * 0.78);
+    bg.addColorStop(0, "#4e280d");
+    bg.addColorStop(0.45, "#2b1507");
+    bg.addColorStop(1, "#0f0703");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    // Volumetric warm light shafts from upper amber fissure
+    ctx.save();
+    for (let i = -1; i <= 1; i++) {
+      const grad = ctx.createLinearGradient(W * 0.5 + i * 160, 0, W * 0.5 + i * 240, H * 0.85);
+      grad.addColorStop(0, "rgba(255, 190, 82, 0.14)");
+      grad.addColorStop(0.6, "rgba(255, 140, 30, 0.04)");
+      grad.addColorStop(1, "rgba(255, 140, 30, 0)");
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(W * 0.5 + i * 120 - 40, 0);
+      ctx.lineTo(W * 0.5 + i * 120 + 60, 0);
+      ctx.lineTo(W * 0.5 + i * 260 + 180, H);
+      ctx.lineTo(W * 0.5 + i * 260 - 120, H);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Glowing fossilized amber resin inclusions
+    for (const inc of inclusions) {
+      const ix = inc.x * W;
+      const iy = inc.y * H;
+      ctx.save();
+      ctx.translate(ix, iy);
+      ctx.rotate(inc.rot);
+      const rg = ctx.createRadialGradient(0, 0, 4, 0, 0, inc.r);
+      rg.addColorStop(0, "rgba(255, 184, 70, 0.34)");
+      rg.addColorStop(0.7, "rgba(210, 105, 18, 0.16)");
+      rg.addColorStop(1, "rgba(210, 105, 18, 0)");
+      ctx.fillStyle = rg;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, inc.r * 1.15, inc.r * 0.82, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Trapped fossil silhouette
+      ctx.strokeStyle = "rgba(42, 18, 4, 0.55)";
+      ctx.lineWidth = 2;
+      if (inc.type === "fern") {
+        ctx.beginPath();
+        ctx.moveTo(-22, 12);
+        ctx.quadraticCurveTo(0, -4, 24, -14);
+        ctx.stroke();
+        for (let k = -14; k <= 16; k += 7) {
+          ctx.beginPath();
+          ctx.moveTo(k, -k * 0.35);
+          ctx.lineTo(k - 4, -k * 0.35 - 10);
+          ctx.moveTo(k, -k * 0.35);
+          ctx.lineTo(k + 6, -k * 0.35 + 8);
+          ctx.stroke();
+        }
+      } else if (inc.type === "dragonfly") {
+        ctx.beginPath();
+        ctx.moveTo(-20, 0);
+        ctx.lineTo(22, 0);
+        ctx.stroke();
+        ctx.fillStyle = "rgba(42, 18, 4, 0.38)";
+        ctx.beginPath();
+        ctx.ellipse(4, -9, 14, 4, -0.3, 0, Math.PI * 2);
+        ctx.ellipse(4, 9, 14, 4, 0.3, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.beginPath();
+        for (let a = 0; a < Math.PI * 4.5; a += 0.35) {
+          const rr = a * 1.8;
+          const sx = Math.cos(a) * rr;
+          const sy = Math.sin(a) * rr;
+          if (a === 0) ctx.moveTo(sx, sy);
+          else ctx.lineTo(sx, sy);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Stalactites & stalagmites framing
+    ctx.fillStyle = "#160a03";
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    const topPts = 14;
+    for (let i = 0; i <= topPts; i++) {
+      const tx = (i / topPts) * W;
+      const th = i % 2 === 0 ? 18 + ((i * 37) % 24) : 48 + ((i * 53) % 44);
+      ctx.lineTo(tx, th);
+    }
+    ctx.lineTo(W, 0);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.moveTo(0, H);
+    for (let i = 0; i <= topPts; i++) {
+      const bx = (i / topPts) * W;
+      const bh = H - (i % 2 === 0 ? 14 + ((i * 29) % 20) : 34 + ((i * 41) % 30));
+      ctx.lineTo(bx, bh);
+    }
+    ctx.lineTo(W, H);
+    ctx.closePath();
+    ctx.fill();
+
+    // Floating amber dust spores
+    for (const d of dust) {
+      ctx.fillStyle = `rgba(255, 200, 110, ${d.alpha})`;
+      ctx.beginPath();
+      ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawGear(x, y, radius, teeth, angle, fill, rim, glowAlpha = 0) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+
+    if (glowAlpha > 0.02) {
+      ctx.shadowColor = "#ffb648";
+      ctx.shadowBlur = 22 * glowAlpha;
+    }
+
+    const innerR = radius * 0.84;
+    const outerR = radius * 1.03;
+    const step = (Math.PI * 2) / teeth;
+
+    ctx.beginPath();
+    for (let i = 0; i < teeth; i++) {
+      const a0 = i * step;
+      const a1 = a0 + step * 0.18;
+      const a2 = a0 + step * 0.34;
+      const a3 = a0 + step * 0.62;
+      const a4 = a0 + step * 0.78;
+      if (i === 0) ctx.moveTo(Math.cos(a0) * innerR, Math.sin(a0) * innerR);
+      else ctx.lineTo(Math.cos(a0) * innerR, Math.sin(a0) * innerR);
+      ctx.lineTo(Math.cos(a1) * outerR, Math.sin(a1) * outerR);
+      ctx.lineTo(Math.cos(a2) * outerR, Math.sin(a2) * outerR);
+      ctx.lineTo(Math.cos(a3) * innerR, Math.sin(a3) * innerR);
+      ctx.lineTo(Math.cos(a4) * innerR, Math.sin(a4) * innerR);
+    }
+    ctx.closePath();
+
+    const g = ctx.createRadialGradient(-radius * 0.25, -radius * 0.25, radius * 0.1, 0, 0, radius);
+    g.addColorStop(0, fill);
+    g.addColorStop(1, rim);
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "rgba(255, 224, 150, 0.38)";
+    ctx.stroke();
+
+    // Spokes
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "#1d0f05";
+    for (let i = 0; i < 6; i++) {
+      const sa = (i / 6) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.arc(Math.cos(sa) * radius * 0.48, Math.sin(sa) * radius * 0.48, radius * 0.16, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Center amber hub
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 0.22, 0, Math.PI * 2);
+    ctx.fillStyle = "#ffb648";
+    ctx.fill();
+    ctx.strokeStyle = "#4d2407";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  function drawWire(points, color, current, dashed = false) {
+    ctx.save();
+    ctx.beginPath();
+    points.forEach(([x, y], i) => {
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.strokeStyle = "rgba(50, 26, 10, 0.9)";
+    ctx.lineWidth = 8;
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    ctx.stroke();
+
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 3.2;
+    if (dashed) {
+      ctx.setLineDash([10, 10]);
+      ctx.lineDashOffset = -elapsed * (45 + current * 180);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawMotor(x, y, r, label, voltage, targetV, tol, heat, angle, ok) {
+    ctx.save();
+    // Glow ring if resonant or overheating
+    if (heat > 0.15) {
+      ctx.shadowColor = "#ff4e1f";
+      ctx.shadowBlur = 28 * heat;
+    } else if (ok) {
+      ctx.shadowColor = "#ffc452";
+      ctx.shadowBlur = 24;
+    }
+
+    // Outer brass casing
+    const mg = ctx.createRadialGradient(x - r * 0.3, y - r * 0.3, 6, x, y, r);
+    mg.addColorStop(0, "#7d5324");
+    mg.addColorStop(1, "#2a1608");
+    ctx.fillStyle = mg;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = heat > 0.25 ? "#ff6838" : ok ? "#ffd46b" : "#b8823c";
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // Rotating armature coils
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    for (let i = 0; i < 4; i++) {
+      ctx.rotate(Math.PI / 2);
+      ctx.fillStyle = i % 2 === 0 ? "#d9822b" : "#a85c1b";
+      ctx.fillRect(-8, -r * 0.72, 16, r * 0.38);
+    }
+    ctx.fillStyle = ok ? "#ffcf66" : "#d9923b";
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.26, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Diegetic Voltage Gauge below motor
+    const gw = r * 2.15;
+    const gh = 14;
+    const gx = x - gw * 0.5;
+    const gy = y + r + 18;
+    const maxV = Math.max(STAGES[stageIdx].vin * 0.85, 12);
+
+    ctx.fillStyle = "rgba(18, 10, 4, 0.85)";
+    ctx.strokeStyle = "rgba(255, 182, 72, 0.35)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(gx, gy, gw, gh, 7);
+    ctx.fill();
+    ctx.stroke();
+
+    // Target green/amber zone
+    const tz0 = Math.max(0, (targetV - tol) / maxV) * gw;
+    const tz1 = Math.min(1, (targetV + tol) / maxV) * gw;
+    ctx.fillStyle = ok ? "rgba(120, 235, 140, 0.48)" : "rgba(255, 200, 90, 0.32)";
+    ctx.fillRect(gx + tz0, gy + 1, Math.max(4, tz1 - tz0), gh - 2);
+
+    // Current voltage needle
+    const vx = gx + Math.max(0, Math.min(1, voltage / maxV)) * gw;
+    ctx.fillStyle = heat > 0.25 ? "#ff5c33" : ok ? "#8cff9e" : "#ffd27a";
+    ctx.fillRect(vx - 2.5, gy - 4, 5, gh + 8);
+
+    // Label
+    ctx.textAlign = "center";
+    ctx.font = "700 13px 'Segoe UI', sans-serif";
+    ctx.fillStyle = "#ffe8c2";
+    ctx.fillText(label, x, y - r - 12);
+
+    ctx.font = "600 12px ui-monospace, monospace";
+    ctx.fillStyle = ok ? "#9effb0" : "#ffcf7d";
+    ctx.fillText(`${voltage.toFixed(1)}V / ${targetV.toFixed(1)}V`, x, gy + gh + 18);
+    ctx.restore();
+  }
+
+  function drawPotentiometer(cv) {
+    const s = STAGES[stageIdx];
+    const { potX, potY, potW, potH } = layout;
+    const x1 = potX + n1 * potW;
+    const x2 = potX + n2 * potW;
+
+    // Backing brass panel
+    ctx.save();
+    ctx.fillStyle = "rgba(28, 15, 6, 0.86)";
+    ctx.strokeStyle = "rgba(255, 182, 72, 0.38)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(potX - 38, potY - 50, potW + 76, 108, 16);
+    ctx.fill();
+    ctx.stroke();
+
+    // Title & supply voltage
+    ctx.font = "700 12px ui-monospace, monospace";
+    ctx.fillStyle = "#ffb648";
+    ctx.textAlign = "left";
+    ctx.fillText(`Vin = ${cv.vin.toFixed(1)}V`, potX - 20, potY - 28);
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#ffe8c2";
+    ctx.fillText(`TWO-NODE POTENTIOMETER (R = ${s.rTotal}Ω  •  I = ${(cv.current * 1000).toFixed(0)} mA)`, potX + potW * 0.5, potY - 28);
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#c99746";
+    ctx.fillText("GND 0V", potX + potW + 20, potY - 28);
+
+    // Track segments R1, R2, R3
+    ctx.lineWidth = 1;
+    // R1
+    ctx.fillStyle = "rgba(255, 145, 50, 0.72)";
+    ctx.beginPath();
+    ctx.roundRect(potX, potY - potH * 0.5, Math.max(0, x1 - potX), potH, [8, 0, 0, 8]);
+    ctx.fill();
+    // R2 (Bridge)
+    ctx.fillStyle = s.useBridge ? "rgba(110, 210, 255, 0.65)" : "rgba(180, 120, 60, 0.42)";
+    ctx.fillRect(x1, potY - potH * 0.5, Math.max(0, x2 - x1), potH);
+    // R3
+    ctx.fillStyle = "rgba(255, 196, 82, 0.72)";
+    ctx.beginPath();
+    ctx.roundRect(x2, potY - potH * 0.5, Math.max(0, potX + potW - x2), potH, [0, 8, 8, 0]);
+    ctx.fill();
+
+    // Brass frame around resistive track
+    ctx.strokeStyle = "rgba(255, 220, 150, 0.55)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(potX, potY - potH * 0.5, potW, potH, 8);
+    ctx.stroke();
+
+    // Segment readouts below track
+    ctx.font = "600 12px ui-monospace, monospace";
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#ffb970";
+    ctx.fillText(`R₁ ${cv.r1.toFixed(0)}Ω (${cv.va.toFixed(1)}V)`, potX + (x1 - potX) * 0.5, potY + 34);
+    ctx.fillStyle = s.useBridge ? "#9be4ff" : "#caa074";
+    ctx.fillText(`R₂ ${cv.r2.toFixed(0)}Ω (${cv.vBridge.toFixed(1)}V)`, (x1 + x2) * 0.5, potY + 34);
+    ctx.fillStyle = "#ffe08a";
+    ctx.fillText(`R₃ ${cv.r3.toFixed(0)}Ω (${cv.vb.toFixed(1)}V)`, x2 + (potX + potW - x2) * 0.5, potY + 34);
+
+    // Draw draggable nodes N1 and N2
+    const nodes = [
+      { id: "n1", x: x1, label: "N₁", color: "#ff9d3b" },
+      { id: "n2", x: x2, label: "N₂", color: "#ffd35e" }
+    ];
+    for (const nd of nodes) {
+      const active = dragging === nd.id || hoverNode === nd.id;
+      ctx.save();
+      ctx.translate(nd.x, potY);
+      ctx.shadowColor = nd.color;
+      ctx.shadowBlur = active ? 22 : 10;
+
+      ctx.beginPath();
+      ctx.arc(0, 0, active ? 19 : 16, 0, Math.PI * 2);
+      ctx.fillStyle = "#2b1607";
+      ctx.fill();
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = nd.color;
+      ctx.stroke();
+
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "#ffe8c2";
+      ctx.font = "700 12px 'Segoe UI', sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(nd.label, 0, 1);
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  function render() {
+    ctx.save();
+    if (shake > 0.1) {
+      ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
+    }
+
+    drawCavernBackground();
+
+    const s = STAGES[stageIdx];
+    const cv = getCircuitValues();
+    const okA = Math.abs(cv.va - s.targetA) <= s.tolA;
+    const okB = Math.abs(cv.vb - s.targetB) <= s.tolB;
+    const okBridge = !s.useBridge || Math.abs(cv.vBridge - s.targetBridge) <= s.tolBridge;
+
+    const x1 = layout.potX + n1 * layout.potW;
+    const x2 = layout.potX + n2 * layout.potW;
+
+    // Copper wiring from potentiometer nodes to twin motors & central clutch
+    drawWire([[layout.potX, layout.potY], [layout.motorAX, layout.potY], [layout.motorAX, layout.motorY]], "#e8842e", cv.current, true);
+    drawWire([[layout.potX + layout.potW, layout.potY], [layout.motorBX, layout.potY], [layout.motorBX, layout.motorY]], "#f0c050", cv.current, true);
+    drawWire([[x1, layout.potY - 12], [x1, layout.potY - 78], [layout.gearMidX - 18, layout.gearMidY + layout.gearMidR]], s.useBridge ? "#6cd4ff" : "#a87038", cv.current, s.useBridge);
+    drawWire([[x2, layout.potY - 12], [x2, layout.potY - 78], [layout.gearMidX + 18, layout.gearMidY + layout.gearMidR]], s.useBridge ? "#6cd4ff" : "#a87038", cv.current, s.useBridge);
+
+    // Coupled meshed gears
+    drawGear(layout.gearAX, layout.gearY, layout.gearOuterR, 12, angleA, "#b87a30", "#4d270a", okA ? 0.8 : 0);
+    drawGear(layout.gearBX, layout.gearY, layout.gearOuterR, 12, angleB, "#c9923a", "#522b0b", okB ? 0.8 : 0);
+    drawGear(layout.gearMidX, layout.gearMidY, layout.gearMidR, 16, angleMid, "#e09d38", "#61300b", lockProgress > 0.05 ? 1 : 0);
+
+    // Central Relic Lock Progress Ring around middle gear
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(layout.gearMidX, layout.gearMidY, layout.gearMidR + 18, 0, Math.PI * 2);
+    ctx.strokeStyle = "rgba(255, 182, 72, 0.16)";
+    ctx.lineWidth = 6;
+    ctx.stroke();
+
+    if (lockProgress > 0.01) {
+      ctx.beginPath();
+      ctx.arc(layout.gearMidX, layout.gearMidY, layout.gearMidR + 18, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * lockProgress);
+      ctx.strokeStyle = "#8cff9e";
+      ctx.lineWidth = 6;
+      ctx.shadowColor = "#8cff9e";
+      ctx.shadowBlur = 16;
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Bridge status badge above center gear
+    if (s.useBridge) {
+      ctx.save();
+      ctx.textAlign = "center";
+      ctx.font = "700 12px ui-monospace, monospace";
+      ctx.fillStyle = okBridge ? "#8cff9e" : "#8be2ff";
+      ctx.fillText(`BRIDGE R₂: ${cv.vBridge.toFixed(1)}V / ${s.targetBridge.toFixed(1)}V`, layout.gearMidX, layout.gearMidY - layout.gearMidR - 30);
+      ctx.restore();
+    }
+
+    // Twin Motors
+    drawMotor(layout.motorAX, layout.motorY, layout.motorR, "MOTOR A", cv.va, s.targetA, s.tolA, heatA, angleA * 1.4, okA);
+    drawMotor(layout.motorBX, layout.motorY, layout.motorR, "MOTOR B", cv.vb, s.targetB, s.tolB, heatB, angleB * 1.4, okB);
+
+    // Potentiometer
+    drawPotentiometer(cv);
+
+    // Sparks
+    for (const sp of sparks) {
+      const a = Math.max(0, sp.life / sp.maxLife);
+      ctx.fillStyle = sp.color;
+      ctx.globalAlpha = a;
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, 2.5 * a + 1, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    ctx.restore();
+  }
+
+  let lastTs = 0;
+  function loop(ts) {
+    const dt = Math.min(0.05, (ts - lastTs) / 1000 || 0.016);
+    lastTs = ts;
+    update(dt);
+    render();
+    requestAnimationFrame(loop);
+  }
+
+  computeLayout();
+  seedCavern();
+  loadStage(0);
+  requestAnimationFrame(loop);
+})();

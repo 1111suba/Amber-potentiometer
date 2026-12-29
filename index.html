@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Amber Potentiometer — Fossilized Cavern</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Minimal top HUD -->
+    <header id="hud-top">
+      <div class="hud-group">
+        <span class="badge" id="stage-badge">STAGE 1 / 5</span>
+        <span class="stage-name" id="stage-name">Resin Awakening</span>
+      </div>
+      <div class="hud-group">
+        <div class="formula-pill" id="formula-pill">
+          V<sub>A</sub> = V<sub>in</sub>·(R₁/R) &nbsp;|&nbsp; V<sub>B</sub> = V<sub>in</sub>·(R₃/R)
+        </div>
+        <button id="audio-btn" class="icon-btn" title="Toggle Sound">Sound: ON</button>
+        <button id="reset-btn" class="icon-btn" title="Reset Nodes">Reset</button>
+      </div>
+    </header>
+
+    <!-- Subtle bottom keybind hint -->
+    <footer id="hud-bottom">
+      <span>Drag glowing <b>N₁</b> &amp; <b>N₂</b> brass nodes on the potentiometer &nbsp;•&nbsp; Keys: <kbd>A</kbd>/<kbd>D</kbd> for N₁ &nbsp;<kbd>←</kbd>/<kbd>→</kbd> for N₂</span>
+    </footer>
+
+    <!-- Start Overlay -->
+    <div id="start-overlay" class="overlay">
+      <div class="overlay-card">
+        <div class="emblem">⚙</div>
+        <h1>Amber Potentiometer</h1>
+        <p class="subtitle">Fossilized Cavern</p>
+        <p class="desc">
+          Tune a <strong>two-node voltage divider</strong> deep inside a glowing amber cavern.
+          Slide nodes <strong>N₁</strong> and <strong>N₂</strong> to split the crystal supply across
+          twin brass motors and their coupled gear train. Hold all indicators in the resonant amber
+          zone to unseal each ancient relic gate.
+        </p>
+        <button id="start-btn" class="primary-btn">Enter the Cavern</button>
+      </div>
+    </div>
+
+    <!-- Stage Clear Overlay -->
+    <div id="clear-overlay" class="overlay hidden">
+      <div class="overlay-card">
+        <div class="emblem">✦</div>
+        <h2 id="clear-title">Gate Unsealed</h2>
+        <p class="desc" id="clear-desc">The coupled gears hum in perfect amber harmony.</p>
+        <div class="stats-row" id="clear-stats"></div>
+        <button id="next-btn" class="primary-btn">Next Chamber</button>
+      </div>
+    </div>
+
+    <!-- Victory Overlay -->
+    <div id="victory-overlay" class="overlay hidden">
+      <div class="overlay-card">
+        <div class="emblem">◈</div>
+        <h2>Heart of Amber Awakened</h2>
+        <p class="desc">
+          You mastered all five fossilized chambers and balanced the ancient twin-motor engine!
+        </p>
+        <button id="replay-btn" class="primary-btn">Play Again</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
