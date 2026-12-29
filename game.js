@@ -151,6 +151,7 @@
   let stageTime = 0;
   let elapsed = 0;
   let shake = 0;
+  let hudAccum = 0;
   let score = 0;
   let highScore = Number(localStorage.getItem("amberPot_highScore") || 0);
   if (hudBest) hudBest.textContent = highScore.toString();
@@ -378,6 +379,7 @@
   }
 
   function spawnSpark(x, y, color = "#ffd36e") {
+    if (sparks.length > 90) return;
     for (let i = 0; i < 2; i++) {
       const a = Math.random() * Math.PI * 2;
       const sp = 50 + Math.random() * 140;
@@ -661,8 +663,14 @@
       if (h.x < 16 || h.x > W - 16) h.vx *= -1;
 
       if (running && h.cooldown <= 0) {
-        const hitN1 = Math.hypot(h.x - nodeX1, h.y - nodeY) < (h.r + nodeR);
-        const hitN2 = Math.hypot(h.x - nodeX2, h.y - nodeY) < (h.r + nodeR);
+        const rSum = h.r + nodeR;
+        const rSumSq = rSum * rSum;
+        const dx1 = h.x - nodeX1;
+        const dy1 = h.y - nodeY;
+        const dx2 = h.x - nodeX2;
+        const dy2 = h.y - nodeY;
+        const hitN1 = (dx1 * dx1 + dy1 * dy1) < rSumSq;
+        const hitN2 = (dx2 * dx2 + dy2 * dy2) < rSumSq;
         if (hitN1 || hitN2) {
           h.cooldown = 0.65;
           h.vy = -Math.abs(h.vy) * 0.8; // deflect shard without blocking player wiper
@@ -789,27 +797,31 @@
     totalSamples += 1;
     if (okA && okB && okBridge) accurateSamples += 1;
 
-    // Update clean top HUD telemetry
-    hudVin.textContent = `${cv.vin.toFixed(1)}V`;
-    hudVa.textContent = `${cv.va.toFixed(1)}V`;
-    hudVb.textContent = `${cv.vb.toFixed(1)}V`;
-    hudScore.textContent = score.toString();
-    hudTimer.textContent = `${stageTime.toFixed(1)}s`;
+    // Throttle DOM HUD updates (~15Hz) to avoid layout thrashing while staying crisp
+    hudAccum += dt;
+    if (hudAccum >= 0.065) {
+      hudAccum = 0;
+      hudVin.textContent = `${cv.vin.toFixed(1)}V`;
+      hudVa.textContent = `${cv.va.toFixed(1)}V`;
+      hudVb.textContent = `${cv.vb.toFixed(1)}V`;
+      hudScore.textContent = Math.floor(score).toString();
+      hudTimer.textContent = `${stageTime.toFixed(1)}s`;
 
-    const setStatus = (el, ok, heat) => {
-      if (heat > 0.25) {
-        el.textContent = "OVERHEAT";
-        el.className = "status warn";
-      } else if (ok) {
-        el.textContent = "LOCKED";
-        el.className = "status ok";
-      } else {
-        el.textContent = "TUNING";
-        el.className = "status";
-      }
-    };
-    setStatus(hudStatusA, okA, heatA);
-    setStatus(hudStatusB, okB, heatB);
+      const setStatus = (el, ok, heat) => {
+        if (heat > 0.25) {
+          el.textContent = "OVERHEAT";
+          el.className = "status warn";
+        } else if (ok) {
+          el.textContent = "LOCKED";
+          el.className = "status ok";
+        } else {
+          el.textContent = "TUNING";
+          el.className = "status";
+        }
+      };
+      setStatus(hudStatusA, okA, heatA);
+      setStatus(hudStatusB, okB, heatB);
+    }
 
     if (okA && okB && okBridge && heatA < 0.9 && heatB < 0.9) {
       lockProgress = Math.min(1, lockProgress + dt / s.holdTime);
@@ -1411,27 +1423,31 @@
     totalSamples += 1;
     if (okA && okB && okBridge) accurateSamples += 1;
 
-    // Update clean top HUD telemetry
-    hudVin.textContent = `${cv.vin.toFixed(1)}V`;
-    hudVa.textContent = `${cv.va.toFixed(1)}V`;
-    hudVb.textContent = `${cv.vb.toFixed(1)}V`;
-    hudScore.textContent = score.toString();
-    hudTimer.textContent = `${stageTime.toFixed(1)}s`;
+    // Throttle DOM HUD updates (~15Hz) to avoid layout thrashing while staying crisp
+    hudAccum += dt;
+    if (hudAccum >= 0.065) {
+      hudAccum = 0;
+      hudVin.textContent = `${cv.vin.toFixed(1)}V`;
+      hudVa.textContent = `${cv.va.toFixed(1)}V`;
+      hudVb.textContent = `${cv.vb.toFixed(1)}V`;
+      hudScore.textContent = Math.floor(score).toString();
+      hudTimer.textContent = `${stageTime.toFixed(1)}s`;
 
-    const setStatus = (el, ok, heat) => {
-      if (heat > 0.25) {
-        el.textContent = "OVERHEAT";
-        el.className = "status warn";
-      } else if (ok) {
-        el.textContent = "LOCKED";
-        el.className = "status ok";
-      } else {
-        el.textContent = "TUNING";
-        el.className = "status";
-      }
-    };
-    setStatus(hudStatusA, okA, heatA);
-    setStatus(hudStatusB, okB, heatB);
+      const setStatus = (el, ok, heat) => {
+        if (heat > 0.25) {
+          el.textContent = "OVERHEAT";
+          el.className = "status warn";
+        } else if (ok) {
+          el.textContent = "LOCKED";
+          el.className = "status ok";
+        } else {
+          el.textContent = "TUNING";
+          el.className = "status";
+        }
+      };
+      setStatus(hudStatusA, okA, heatA);
+      setStatus(hudStatusB, okB, heatB);
+    }
 
     const x1 = layout.potX + n1 * layout.potW;
     const x2 = layout.potX + n2 * layout.potW;
