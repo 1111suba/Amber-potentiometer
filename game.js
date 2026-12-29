@@ -212,33 +212,40 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     const cx = W * 0.5;
+    const cy = H * 0.54;
     const unit = Math.min(W / 1200, H / 720);
-    const potW = Math.min(W * 0.66, 680);
-    const potX = cx - potW * 0.5;
-    const potY = H * 0.78;
 
-    const motorSpan = Math.min(W * 0.29, 300);
-    const gearY = H * 0.36;
-    const motorR = Math.max(46, Math.min(68, 66 * unit + 12));
+    // Symmetrical single-screen layout:
+    // Twin motors on opposite sides, two-node potentiometer in the center
+    const motorR = Math.max(50, Math.min(72, 68 * unit + 14));
+    const motorSpan = Math.min(W * 0.37, 420);
+    const potW = Math.max(240, Math.min(motorSpan * 2 - motorR * 2 - 56, 520));
+    const potX = cx - potW * 0.5;
+    const potY = cy + 6;
+
+    const gearY = cy - Math.max(120, Math.min(165, H * 0.23));
+    const gearOuterR = Math.max(38, Math.min(54, 48 * unit + 8));
+    const gearMidR = Math.max(48, Math.min(66, 58 * unit + 10));
 
     layout = {
       cx,
+      cy,
       unit,
       potX,
       potY,
       potW,
-      potH: 22,
+      potH: 28,
       motorAX: cx - motorSpan,
       motorBX: cx + motorSpan,
-      motorY: gearY + 12,
+      motorY: potY,
       motorR,
-      gearAX: cx - motorSpan * 0.56,
-      gearBX: cx + motorSpan * 0.56,
+      gearAX: cx - (gearMidR + gearOuterR * 0.92),
+      gearBX: cx + (gearMidR + gearOuterR * 0.92),
       gearY,
       gearMidX: cx,
-      gearMidY: gearY - 14,
-      gearOuterR: Math.max(42, motorSpan * 0.28),
-      gearMidR: Math.max(54, motorSpan * 0.33)
+      gearMidY: gearY,
+      gearOuterR,
+      gearMidR
     };
   }
 
@@ -799,13 +806,26 @@
 
     // Label
     ctx.textAlign = "center";
-    ctx.font = "700 13px 'Segoe UI', sans-serif";
+    ctx.font = "800 14px 'Segoe UI', sans-serif";
     ctx.fillStyle = "#ffe8c2";
-    ctx.fillText(label, x, y - r - 12);
+    ctx.fillText(label, x, y - r - 38);
+
+    // Prominent voltage pill above motor
+    ctx.fillStyle = "rgba(18, 10, 4, 0.9)";
+    ctx.strokeStyle = heat > 0.25 ? "#ff6838" : ok ? "#8cff9e" : "rgba(255, 182, 72, 0.6)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(x - 56, y - r - 30, 112, 24, 12);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.font = "700 15px ui-monospace, monospace";
+    ctx.fillStyle = heat > 0.25 ? "#ff7c57" : ok ? "#8cff9e" : "#ffd27a";
+    ctx.fillText(`${voltage.toFixed(1)} V`, x, y - r - 13);
 
     ctx.font = "600 12px ui-monospace, monospace";
-    ctx.fillStyle = ok ? "#9effb0" : "#ffcf7d";
-    ctx.fillText(`${voltage.toFixed(1)}V / ${targetV.toFixed(1)}V`, x, gy + gh + 18);
+    ctx.fillStyle = "#e6c69c";
+    ctx.fillText(`Target: ${targetV.toFixed(1)}V`, x, gy + gh + 18);
     ctx.restore();
   }
 
@@ -919,11 +939,13 @@
     const x1 = layout.potX + n1 * layout.potW;
     const x2 = layout.potX + n2 * layout.potW;
 
-    // Copper wiring from potentiometer nodes to twin motors & central clutch
-    drawWire([[layout.potX, layout.potY], [layout.motorAX, layout.potY], [layout.motorAX, layout.motorY]], "#e8842e", cv.current, true);
-    drawWire([[layout.potX + layout.potW, layout.potY], [layout.motorBX, layout.potY], [layout.motorBX, layout.motorY]], "#f0c050", cv.current, true);
-    drawWire([[x1, layout.potY - 12], [x1, layout.potY - 78], [layout.gearMidX - 18, layout.gearMidY + layout.gearMidR]], s.useBridge ? "#6cd4ff" : "#a87038", cv.current, s.useBridge);
-    drawWire([[x2, layout.potY - 12], [x2, layout.potY - 78], [layout.gearMidX + 18, layout.gearMidY + layout.gearMidR]], s.useBridge ? "#6cd4ff" : "#a87038", cv.current, s.useBridge);
+    // Copper wiring from central potentiometer nodes directly to twin motors & gears
+    drawWire([[layout.potX, layout.potY], [layout.motorAX + layout.motorR, layout.motorY]], "#e8842e", cv.current, true);
+    drawWire([[layout.potX + layout.potW, layout.potY], [layout.motorBX - layout.motorR, layout.motorY]], "#f0c050", cv.current, true);
+    drawWire([[layout.motorAX, layout.motorY - layout.motorR], [layout.motorAX, layout.gearY], [layout.gearAX - layout.gearOuterR * 0.4, layout.gearY]], "#e8842e", cv.current, true);
+    drawWire([[layout.motorBX, layout.motorY - layout.motorR], [layout.motorBX, layout.gearY], [layout.gearBX + layout.gearOuterR * 0.4, layout.gearY]], "#f0c050", cv.current, true);
+    drawWire([[x1, layout.potY - 14], [x1, layout.potY - 68], [layout.gearMidX - 18, layout.gearMidY + layout.gearMidR]], s.useBridge ? "#6cd4ff" : "#a87038", cv.current, s.useBridge);
+    drawWire([[x2, layout.potY - 14], [x2, layout.potY - 68], [layout.gearMidX + 18, layout.gearMidY + layout.gearMidR]], s.useBridge ? "#6cd4ff" : "#a87038", cv.current, s.useBridge);
 
     // Coupled meshed gears
     drawGear(layout.gearAX, layout.gearY, layout.gearOuterR, 12, angleA, "#b87a30", "#4d270a", okA ? 0.8 : 0);
