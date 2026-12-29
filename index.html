@@ -92,7 +92,22 @@
         <p class="desc">
           You mastered all five fossilized chambers and balanced the ancient twin-motor engine!
         </p>
+        <div class="stats-row" id="victory-stats"></div>
         <button id="replay-btn" class="primary-btn">Play Again</button>
+      </div>
+    </div>
+
+    <!-- Failure Overlay -->
+    <div id="failure-overlay" class="overlay hidden">
+      <div class="overlay-card">
+        <div class="emblem" style="color:#ff6838;">⚠</div>
+        <h2 style="color:#ff8566;">System Overload</h2>
+        <p class="desc" id="failure-desc">A motor exceeded its safe voltage limit and shut down.</p>
+        <div class="stats-row" id="failure-stats"></div>
+        <div style="display:flex; gap:12px; justify-content:center;">
+          <button id="retry-stage-btn" class="primary-btn">Retry Chamber</button>
+          <button id="restart-all-btn" class="icon-btn" style="padding:12px 18px; font-size:14px;">Restart Game</button>
+        </div>
       </div>
     </div>
   </div>

@@ -8,6 +8,12 @@
   const startOverlay = document.getElementById("start-overlay");
   const clearOverlay = document.getElementById("clear-overlay");
   const victoryOverlay = document.getElementById("victory-overlay");
+  const failureOverlay = document.getElementById("failure-overlay");
+  const victoryStats = document.getElementById("victory-stats");
+  const failureStats = document.getElementById("failure-stats");
+  const failureDesc = document.getElementById("failure-desc");
+  const retryStageBtn = document.getElementById("retry-stage-btn");
+  const restartAllBtn = document.getElementById("restart-all-btn");
   const clearTitle = document.getElementById("clear-title");
   const clearDesc = document.getElementById("clear-desc");
   const clearStats = document.getElementById("clear-stats");
@@ -167,10 +173,22 @@
   // Particles & ambient cavern details
   let dust = [];
   let sparks = [];
+  let popups = [];
   let inclusions = [];
   let hazards = [];
   let hitFlashN1 = 0;
   let hitFlashN2 = 0;
+  let totalSamples = 0;
+  let accurateSamples = 0;
+
+  function addPopup(x, y, text, color = "#ffd36e") {
+    popups.push({ x, y, text, color, life: 0.9, maxLife: 0.9 });
+  }
+
+  function getAccuracyPct() {
+    if (totalSamples < 10) return 100;
+    return Math.round((accurateSamples / totalSamples) * 100);
+  }
 
   // Keyboard state
   const keys = {};
@@ -466,6 +484,26 @@
   replayBtn.addEventListener("click", () => {
     victoryOverlay.classList.add("hidden");
     score = 0;
+    totalSamples = 0;
+    accurateSamples = 0;
+    hudScore.textContent = "0";
+    loadStage(0);
+    running = true;
+    playChime(440, 0.35, 0.08);
+  });
+
+  retryStageBtn.addEventListener("click", () => {
+    failureOverlay.classList.add("hidden");
+    loadStage(stageIdx);
+    running = true;
+    playChime(360, 0.25, 0.06);
+  });
+
+  restartAllBtn.addEventListener("click", () => {
+    failureOverlay.classList.add("hidden");
+    score = 0;
+    totalSamples = 0;
+    accurateSamples = 0;
     hudScore.textContent = "0";
     loadStage(0);
     running = true;
@@ -511,6 +549,14 @@
       sp.vy += 260 * dt;
       sp.life -= dt;
       if (sp.life <= 0) sparks.splice(i, 1);
+    }
+
+    // Floating instant visual feedback popups
+    for (let i = popups.length - 1; i >= 0; i--) {
+      const p = popups[i];
+      p.y -= 36 * dt;
+      p.life -= dt;
+      if (p.life <= 0) popups.splice(i, 1);
     }
 
     shake = Math.max(0, shake - dt * 18);
@@ -619,20 +665,35 @@
     ringAngleB += ringVelB * dt;
     ringAngleMid += ringVelMid * dt;
 
-    // Overvolt heat & sparks
+    // Overvolt heat & sparks -> failure if sustained to 100%
     if (cv.va > s.maxSafeV) {
-      heatA = Math.min(1, heatA + dt * 0.8);
+      heatA = Math.min(1, heatA + dt * 0.65);
       if (Math.random() < 0.35) spawnSpark(layout.motorAX, layout.motorY, "#ff7847");
       shake = Math.max(shake, 2.5);
     } else {
       heatA = Math.max(0, heatA - dt * 0.6);
     }
     if (cv.vb > s.maxSafeV) {
-      heatB = Math.min(1, heatB + dt * 0.8);
+      heatB = Math.min(1, heatB + dt * 0.65);
       if (Math.random() < 0.35) spawnSpark(layout.motorBX, layout.motorY, "#ff7847");
       shake = Math.max(shake, 2.5);
     } else {
       heatB = Math.max(0, heatB - dt * 0.6);
+    }
+
+    if (heatA >= 1 || heatB >= 1) {
+      running = false;
+      shake = 10;
+      const which = heatA >= 1 ? "Motor A" : "Motor B";
+      failureDesc.textContent = `${which} exceeded safe voltage (${s.maxSafeV.toFixed(1)}V) and overloaded!`;
+      failureStats.innerHTML = `
+        <div class="stat-chip">Score<b>${score}</b></div>
+        <div class="stat-chip">Best<b>${highScore}</b></div>
+        <div class="stat-chip">Accuracy<b>${getAccuracyPct()}%</b></div>
+      `;
+      failureOverlay.classList.remove("hidden");
+      playChime(140, 0.45, 0.1);
+      return;
     }
 
     // Audio hum
@@ -646,6 +707,9 @@
     const okA = Math.abs(cv.va - s.targetA) <= s.tolA;
     const okB = Math.abs(cv.vb - s.targetB) <= s.tolB;
     const okBridge = !s.useBridge || Math.abs(cv.vBridge - s.targetBridge) <= s.tolBridge;
+
+    totalSamples += 1;
+    if (okA && okB && okBridge) accurateSamples += 1;
 
     // Update clean top HUD telemetry
     hudVin.textContent = `${cv.vin.toFixed(1)}V`;
@@ -695,6 +759,11 @@
           `;
           clearOverlay.classList.remove("hidden");
         } else {
+          victoryStats.innerHTML = `
+            <div class="stat-chip">Final Score<b>${score}</b></div>
+            <div class="stat-chip">Best<b>${highScore}</b></div>
+            <div class="stat-chip">Accuracy<b>${getAccuracyPct()}%</b></div>
+          `;
           victoryOverlay.classList.remove("hidden");
         }
       }
@@ -1150,6 +1219,9 @@
     const okB = Math.abs(cv.vb - s.targetB) <= s.tolB;
     const okBridge = !s.useBridge || Math.abs(cv.vBridge - s.targetBridge) <= s.tolBridge;
 
+    totalSamples += 1;
+    if (okA && okB && okBridge) accurateSamples += 1;
+
     // Update clean top HUD telemetry
     hudVin.textContent = `${cv.vin.toFixed(1)}V`;
     hudVa.textContent = `${cv.va.toFixed(1)}V`;
@@ -1259,6 +1331,20 @@
       ctx.fill();
     }
     ctx.globalAlpha = 1;
+
+    // Floating instant visual feedback popups
+    for (const p of popups) {
+      const a = Math.max(0, p.life / p.maxLife);
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.font = "800 14px 'Segoe UI', sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = p.color;
+      ctx.shadowColor = p.color;
+      ctx.shadowBlur = 10;
+      ctx.fillText(p.text, p.x, p.y);
+      ctx.restore();
+    }
 
     ctx.restore();
   }
