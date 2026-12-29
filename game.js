@@ -508,15 +508,21 @@
     const s = STAGES[stageIdx];
     const cv = getCircuitValues();
 
-    // Motor angular speeds driven by divided voltages & load
-    const targetRpmA = (cv.va / s.loadA) * 0.65;
-    const targetRpmB = (cv.vb / s.loadB) * 0.65;
-    rpmA += (targetRpmA - rpmA) * Math.min(1, dt * 6);
-    rpmB += (targetRpmB - rpmB) * Math.min(1, dt * 6);
+    // Motor angular speeds driven accurately by divided output voltage, static friction deadband, and load
+    const startV = 0.8; // Minimum voltage to overcome static friction
+    const effVA = Math.max(0, cv.va - startV);
+    const effVB = Math.max(0, cv.vb - startV);
+    const targetRpmA = (effVA / s.loadA) * 0.72;
+    const targetRpmB = (effVB / s.loadB) * 0.72;
+    const torqueRespA = Math.min(1, dt * (2.5 + effVA * 0.45));
+    const torqueRespB = Math.min(1, dt * (2.5 + effVB * 0.45));
+    rpmA += (targetRpmA - rpmA) * torqueRespA;
+    rpmB += (targetRpmB - rpmB) * torqueRespB;
 
     angleA += rpmA * dt;
     angleB -= rpmB * dt;
-    angleMid += (rpmB - rpmA) * 0.55 * dt + Math.min(rpmA, rpmB) * 0.35 * dt;
+    // Coupled central differential gear responds to both motors' speed & balance
+    angleMid += (rpmB - rpmA) * 0.55 * dt + Math.min(rpmA, rpmB) * 0.38 * dt;
 
     // Overvolt heat & sparks
     if (cv.va > s.maxSafeV) {
@@ -783,7 +789,7 @@
     ctx.restore();
   }
 
-  function drawMotor(x, y, r, label, voltage, targetV, tol, heat, angle, ok) {
+  function drawMotor(x, y, r, label, voltage, targetV, tol, heat, angle, ok, rpm = 0) {
     ctx.save();
     // Glow ring if resonant or overheating
     if (heat > 0.15) {
@@ -869,7 +875,11 @@
 
     ctx.font = "600 12px ui-monospace, monospace";
     ctx.fillStyle = "#e6c69c";
-    ctx.fillText(`Target: ${targetV.toFixed(1)}V`, x, gy + gh + 18);
+    const displayRpm = Math.round(rpm * 60);
+    const estWatts = ((voltage * voltage) / 10).toFixed(1);
+    ctx.fillText(`Target: ${targetV.toFixed(1)}V  •  ${displayRpm} RPM`, x, gy + gh + 18);
+    ctx.fillStyle = "#b88b5a";
+    ctx.fillText(`Power: ${estWatts} W`, x, gy + gh + 34);
     ctx.restore();
   }
 
@@ -983,13 +993,13 @@
     const x1 = layout.potX + n1 * layout.potW;
     const x2 = layout.potX + n2 * layout.potW;
 
-    // Copper wiring from central potentiometer nodes directly to twin motors & gears
-    drawWire([[layout.potX, layout.potY], [layout.motorAX + layout.motorR, layout.motorY]], "#e8842e", cv.current, true);
-    drawWire([[layout.potX + layout.potW, layout.potY], [layout.motorBX - layout.motorR, layout.motorY]], "#f0c050", cv.current, true);
-    drawWire([[layout.motorAX, layout.motorY - layout.motorR], [layout.motorAX, layout.gearY], [layout.gearAX - layout.gearOuterR * 0.4, layout.gearY]], "#e8842e", cv.current, true);
-    drawWire([[layout.motorBX, layout.motorY - layout.motorR], [layout.motorBX, layout.gearY], [layout.gearBX + layout.gearOuterR * 0.4, layout.gearY]], "#f0c050", cv.current, true);
-    drawWire([[x1, layout.potY - 14], [x1, layout.potY - 68], [layout.gearMidX - 18, layout.gearMidY + layout.gearMidR]], s.useBridge ? "#6cd4ff" : "#a87038", cv.current, s.useBridge);
-    drawWire([[x2, layout.potY - 14], [x2, layout.potY - 68], [layout.gearMidX + 18, layout.gearMidY + layout.gearMidR]], s.useBridge ? "#6cd4ff" : "#a87038", cv.current, s.useBridge);
+    // Copper output wires from potentiometer taps directly to twin motors (pulse speed scales with each motor's voltage)
+    drawWire([[layout.potX, layout.potY], [layout.motorAX + layout.motorR, layout.motorY]], "#e8842e", cv.va * 0.08, true);
+    drawWire([[layout.potX + layout.potW, layout.potY], [layout.motorBX - layout.motorR, layout.motorY]], "#f0c050", cv.vb * 0.08, true);
+    drawWire([[layout.motorAX, layout.motorY - layout.motorR], [layout.motorAX, layout.gearY], [layout.gearAX - layout.gearOuterR * 0.4, layout.gearY]], "#e8842e", rpmA * 0.12, true);
+    drawWire([[layout.motorBX, layout.motorY - layout.motorR], [layout.motorBX, layout.gearY], [layout.gearBX + layout.gearOuterR * 0.4, layout.gearY]], "#f0c050", rpmB * 0.12, true);
+    drawWire([[x1, layout.potY - 14], [x1, layout.potY - 68], [layout.gearMidX - 18, layout.gearMidY + layout.gearMidR]], s.useBridge ? "#6cd4ff" : "#a87038", cv.vBridge * 0.08, s.useBridge);
+    drawWire([[x2, layout.potY - 14], [x2, layout.potY - 68], [layout.gearMidX + 18, layout.gearMidY + layout.gearMidR]], s.useBridge ? "#6cd4ff" : "#a87038", cv.vBridge * 0.08, s.useBridge);
 
     // Coupled meshed gears
     drawGear(layout.gearAX, layout.gearY, layout.gearOuterR, 12, angleA, "#b87a30", "#4d270a", okA ? 0.8 : 0);
@@ -1026,8 +1036,8 @@
     }
 
     // Twin Motors
-    drawMotor(layout.motorAX, layout.motorY, layout.motorR, "MOTOR A", cv.va, s.targetA, s.tolA, heatA, angleA * 1.4, okA);
-    drawMotor(layout.motorBX, layout.motorY, layout.motorR, "MOTOR B", cv.vb, s.targetB, s.tolB, heatB, angleB * 1.4, okB);
+    drawMotor(layout.motorAX, layout.motorY, layout.motorR, "MOTOR A", cv.va, s.targetA, s.tolA, heatA, angleA * 1.4, okA, rpmA);
+    drawMotor(layout.motorBX, layout.motorY, layout.motorR, "MOTOR B", cv.vb, s.targetB, s.tolB, heatB, angleB * 1.4, okB, rpmB);
 
     // Potentiometer
     drawPotentiometer(cv);
