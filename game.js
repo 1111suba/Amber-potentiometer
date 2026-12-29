@@ -135,6 +135,14 @@
   let heatA = 0;
   let heatB = 0;
 
+  // Coupled puzzle ring momentum state
+  let ringAngleA = 0;
+  let ringAngleB = 0;
+  let ringAngleMid = 0;
+  let ringVelA = 0;
+  let ringVelB = 0;
+  let ringVelMid = 0;
+
   // Particles & ambient cavern details
   let dust = [];
   let sparks = [];
@@ -522,7 +530,18 @@
     angleA += rpmA * dt;
     angleB -= rpmB * dt;
     // Coupled central differential gear responds to both motors' speed & balance
-    angleMid += (rpmB - rpmA) * 0.55 * dt + Math.min(rpmA, rpmB) * 0.38 * dt;
+    const velMid = (rpmB - rpmA) * 0.55 + Math.min(rpmA, rpmB) * 0.38;
+    angleMid += velMid * dt;
+
+    // Transfer angular momentum from coupled gears to neighbouring puzzle rings
+    const coupling = 1 - Math.exp(-3.2 * dt);
+    ringVelA += (-rpmA * 0.45 - ringVelA) * coupling;
+    ringVelB += (rpmB * 0.45 - ringVelB) * coupling;
+    ringVelMid += (-velMid * 0.52 - ringVelMid) * coupling;
+
+    ringAngleA += ringVelA * dt;
+    ringAngleB += ringVelB * dt;
+    ringAngleMid += ringVelMid * dt;
 
     // Overvolt heat & sparks
     if (cv.va > s.maxSafeV) {
@@ -703,6 +722,48 @@
       ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
       ctx.fill();
     }
+  }
+
+  function drawPuzzleRing(x, y, radius, angle, notches, color, glowAlpha = 0) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+
+    if (glowAlpha > 0.05) {
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 16 * glowAlpha;
+    }
+
+    // Outer engraved brass puzzle ring
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, Math.PI * 2);
+    ctx.strokeStyle = "rgba(255, 200, 110, 0.28)";
+    ctx.lineWidth = 7;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, Math.PI * 2);
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = 0.45 + 0.55 * glowAlpha;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([12, 10]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
+
+    // Alignment notches / amber runes around the ring
+    for (let i = 0; i < notches; i++) {
+      const a = (i / notches) * Math.PI * 2;
+      ctx.save();
+      ctx.rotate(a);
+      ctx.fillStyle = glowAlpha > 0.4 ? "#8cff9e" : color;
+      ctx.beginPath();
+      ctx.roundRect(radius - 6, -3, 12, 6, 3);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    ctx.restore();
   }
 
   function drawGear(x, y, radius, teeth, angle, fill, rim, glowAlpha = 0) {
@@ -1001,7 +1062,11 @@
     drawWire([[x1, layout.potY - 14], [x1, layout.potY - 68], [layout.gearMidX - 18, layout.gearMidY + layout.gearMidR]], s.useBridge ? "#6cd4ff" : "#a87038", cv.vBridge * 0.08, s.useBridge);
     drawWire([[x2, layout.potY - 14], [x2, layout.potY - 68], [layout.gearMidX + 18, layout.gearMidY + layout.gearMidR]], s.useBridge ? "#6cd4ff" : "#a87038", cv.vBridge * 0.08, s.useBridge);
 
-    // Coupled meshed gears
+    // Coupled meshed gears & neighbouring momentum-driven puzzle rings
+    drawPuzzleRing(layout.gearAX, layout.gearY, layout.gearOuterR + 13, ringAngleA, 6, "#ffad42", okA ? 0.9 : Math.min(0.6, Math.abs(ringVelA) * 0.4));
+    drawPuzzleRing(layout.gearBX, layout.gearY, layout.gearOuterR + 13, ringAngleB, 6, "#ffd25e", okB ? 0.9 : Math.min(0.6, Math.abs(ringVelB) * 0.4));
+    drawPuzzleRing(layout.gearMidX, layout.gearMidY, layout.gearMidR + 28, ringAngleMid, 8, s.useBridge ? "#6cd4ff" : "#ffb648", lockProgress > 0.05 ? 1 : (okBridge ? 0.75 : 0.2));
+
     drawGear(layout.gearAX, layout.gearY, layout.gearOuterR, 12, angleA, "#b87a30", "#4d270a", okA ? 0.8 : 0);
     drawGear(layout.gearBX, layout.gearY, layout.gearOuterR, 12, angleB, "#c9923a", "#522b0b", okB ? 0.8 : 0);
     drawGear(layout.gearMidX, layout.gearMidY, layout.gearMidR, 16, angleMid, "#e09d38", "#61300b", lockProgress > 0.05 ? 1 : 0);
