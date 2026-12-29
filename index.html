@@ -16,10 +16,33 @@
         <span class="badge" id="stage-badge">STAGE 1 / 5</span>
         <span class="stage-name" id="stage-name">Resin Awakening</span>
       </div>
-      <div class="hud-group">
-        <div class="formula-pill" id="formula-pill">
-          V<sub>A</sub> = V<sub>in</sub>·(R₁/R) &nbsp;|&nbsp; V<sub>B</sub> = V<sub>in</sub>·(R₃/R)
+
+      <div class="hud-telemetry">
+        <div class="hud-chip">
+          <span class="label">SUPPLY</span>
+          <span class="val" id="hud-vin">12.0V</span>
         </div>
+        <div class="hud-chip">
+          <span class="label">MOTOR A</span>
+          <span class="val" id="hud-va">0.0V</span>
+          <span class="status" id="hud-status-a">TUNING</span>
+        </div>
+        <div class="hud-chip">
+          <span class="label">MOTOR B</span>
+          <span class="val" id="hud-vb">0.0V</span>
+          <span class="status" id="hud-status-b">TUNING</span>
+        </div>
+        <div class="hud-chip">
+          <span class="label">SCORE</span>
+          <span class="val" id="hud-score">0</span>
+        </div>
+        <div class="hud-chip">
+          <span class="label">TIME</span>
+          <span class="val" id="hud-timer">0.0s</span>
+        </div>
+      </div>
+
+      <div class="hud-group">
         <button id="audio-btn" class="icon-btn" title="Toggle Sound">Sound: ON</button>
         <button id="reset-btn" class="icon-btn" title="Reset Nodes">Reset</button>
       </div>

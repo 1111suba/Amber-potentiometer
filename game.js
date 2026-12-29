@@ -16,6 +16,13 @@
   const replayBtn = document.getElementById("replay-btn");
   const audioBtn = document.getElementById("audio-btn");
   const resetBtn = document.getElementById("reset-btn");
+  const hudVin = document.getElementById("hud-vin");
+  const hudVa = document.getElementById("hud-va");
+  const hudVb = document.getElementById("hud-vb");
+  const hudStatusA = document.getElementById("hud-status-a");
+  const hudStatusB = document.getElementById("hud-status-b");
+  const hudScore = document.getElementById("hud-score");
+  const hudTimer = document.getElementById("hud-timer");
 
   // ------------------------------------------------------------------
   // Stages: Two-node potentiometer voltage-division puzzles
@@ -125,6 +132,7 @@
   let stageTime = 0;
   let elapsed = 0;
   let shake = 0;
+  let score = 0;
 
   // Motor physics state
   let angleA = 0;
@@ -624,6 +632,28 @@
     const okB = Math.abs(cv.vb - s.targetB) <= s.tolB;
     const okBridge = !s.useBridge || Math.abs(cv.vBridge - s.targetBridge) <= s.tolBridge;
 
+    // Update clean top HUD telemetry
+    hudVin.textContent = `${cv.vin.toFixed(1)}V`;
+    hudVa.textContent = `${cv.va.toFixed(1)}V`;
+    hudVb.textContent = `${cv.vb.toFixed(1)}V`;
+    hudScore.textContent = score.toString();
+    hudTimer.textContent = `${stageTime.toFixed(1)}s`;
+
+    const setStatus = (el, ok, heat) => {
+      if (heat > 0.25) {
+        el.textContent = "OVERHEAT";
+        el.className = "status warn";
+      } else if (ok) {
+        el.textContent = "LOCKED";
+        el.className = "status ok";
+      } else {
+        el.textContent = "TUNING";
+        el.className = "status";
+      }
+    };
+    setStatus(hudStatusA, okA, heatA);
+    setStatus(hudStatusB, okB, heatB);
+
     if (okA && okB && okBridge && heatA < 0.9 && heatB < 0.9) {
       lockProgress = Math.min(1, lockProgress + dt / s.holdTime);
       if (Math.random() < 0.28) {
@@ -632,6 +662,8 @@
       if (lockProgress >= 1) {
         running = false;
         shake = 7;
+        score += Math.max(150, Math.round(500 - stageTime * 12));
+        hudScore.textContent = score.toString();
         for (let i = 0; i < 24; i++) {
           spawnSpark(layout.gearMidX, layout.gearMidY, i % 2 ? "#ffd36e" : "#ff9b2e");
         }
@@ -1103,6 +1135,28 @@
     const okA = Math.abs(cv.va - s.targetA) <= s.tolA;
     const okB = Math.abs(cv.vb - s.targetB) <= s.tolB;
     const okBridge = !s.useBridge || Math.abs(cv.vBridge - s.targetBridge) <= s.tolBridge;
+
+    // Update clean top HUD telemetry
+    hudVin.textContent = `${cv.vin.toFixed(1)}V`;
+    hudVa.textContent = `${cv.va.toFixed(1)}V`;
+    hudVb.textContent = `${cv.vb.toFixed(1)}V`;
+    hudScore.textContent = score.toString();
+    hudTimer.textContent = `${stageTime.toFixed(1)}s`;
+
+    const setStatus = (el, ok, heat) => {
+      if (heat > 0.25) {
+        el.textContent = "OVERHEAT";
+        el.className = "status warn";
+      } else if (ok) {
+        el.textContent = "LOCKED";
+        el.className = "status ok";
+      } else {
+        el.textContent = "TUNING";
+        el.className = "status";
+      }
+    };
+    setStatus(hudStatusA, okA, heatA);
+    setStatus(hudStatusB, okB, heatB);
 
     const x1 = layout.potX + n1 * layout.potW;
     const x2 = layout.potX + n2 * layout.potW;
