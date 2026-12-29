@@ -192,6 +192,7 @@
   let hitFlashN2 = 0;
   let totalSamples = 0;
   let accurateSamples = 0;
+  let lockMilestone = 0;
 
   function addPopup(x, y, text, color = "#ffd36e") {
     popups.push({ x, y, text, color, life: 0.9, maxLife: 0.9 });
@@ -353,6 +354,7 @@
     targetN1 = s.initN1;
     targetN2 = s.initN2;
     lockProgress = 0;
+    lockMilestone = 0;
     stageTime = 0;
     heatA = 0;
     heatB = 0;
@@ -811,6 +813,28 @@
 
     if (okA && okB && okBridge && heatA < 0.9 && heatB < 0.9) {
       lockProgress = Math.min(1, lockProgress + dt / s.holdTime);
+      // Accurate live timing score while holding resonance
+      const errA = Math.abs(cv.va - s.targetA) / s.tolA;
+      const errB = Math.abs(cv.vb - s.targetB) / s.tolB;
+      const precision = Math.max(0.5, 1.5 - (errA + errB) * 0.5);
+      addScore(dt * 40 * precision);
+
+      if (lockProgress >= 0.25 && lockMilestone < 1) {
+        lockMilestone = 1;
+        addPopup(layout.gearMidX, layout.gearMidY - layout.gearMidR - 12, "SYNCING!", "#ffd36e");
+        playChime(392, 0.12, 0.04);
+      } else if (lockProgress >= 0.5 && lockMilestone < 2) {
+        lockMilestone = 2;
+        addScore(50);
+        addPopup(layout.gearMidX, layout.gearMidY - layout.gearMidR - 12, "HOLD STEADY +50", "#8cff9e");
+        playChime(493.88, 0.14, 0.05);
+      } else if (lockProgress >= 0.8 && lockMilestone < 3) {
+        lockMilestone = 3;
+        addScore(100);
+        addPopup(layout.gearMidX, layout.gearMidY - layout.gearMidR - 12, "ALMOST LOCKED! +100", "#7dffb3");
+        playChime(587.33, 0.16, 0.06);
+      }
+
       if (Math.random() < 0.28) {
         spawnSpark(layout.gearMidX + (Math.random() - 0.5) * 40, layout.gearMidY + (Math.random() - 0.5) * 40, "#ffe48f");
       }
@@ -849,6 +873,7 @@
       }
     } else {
       lockProgress = Math.max(0, lockProgress - dt * 0.45);
+      if (lockProgress < 0.2) lockMilestone = 0;
     }
   }
 
